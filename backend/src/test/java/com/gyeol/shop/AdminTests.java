@@ -86,6 +86,9 @@ class AdminTests {
                 "{\"product\":" + info.formatted(name, 10) + ",\"options\":" + options.formatted("s") + "}"))
                 .andExpect(status().isConflict());
         mvc.perform(json(post("/api/admin/products"), admin,
+                "{\"product\":" + info.formatted(name, 10) + ",\"options\":" + options.formatted("Ｓ") + "}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("같은 사이즈가 이미 있습니다."));
+        mvc.perform(json(post("/api/admin/products"), admin,
                 "{\"product\":" + info.formatted(name, 91) + ",\"options\":" + options.formatted("M") + "}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(json(post("/api/admin/products"), admin,
@@ -99,6 +102,9 @@ class AdminTests {
         Long id = productService.list(name, 0).items().getFirst().product().id();
         mvc.perform(json(put("/api/admin/products/" + id), admin, info.formatted(name, 50)))
                 .andExpect(status().isNoContent());
+        // 10원 미만은 버리므로 정가가 낮으면 할인한 판매가가 0원이 됩니다.
+        mvc.perform(json(put("/api/admin/products/" + id), admin,
+                info.formatted(name, 90).replace("20000", "50"))).andExpect(status().isBadRequest());
         mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.product.salePrice").value(10000))
                 .andExpect(jsonPath("$.product.category").value("TOP"));
         mvc.perform(json(put("/api/admin/products/" + id), admin, info.formatted(name, 50).replace("TSHIRT", "COAT")))

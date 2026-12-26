@@ -9,8 +9,10 @@ import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ReleaseInfo;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -18,19 +20,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class CartService {
 
+    static final int MAX_QUANTITY = 99;
+
     private final CartItemRepository cartItemRepository;
     private final ProductOptionRepository optionRepository;
     private final MemberRepository memberRepository;
 
+    /** onSale이 false면 판매를 멈춘 상품이라 상품 화면이 없고, stock은 0입니다. */
     public record CartLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
-                           String imageId, String size, int unitPrice, int quantity, int stock, ReleaseInfo release) {
+                           String imageId, String size, int unitPrice, int quantity, int stock, boolean onSale,
+                           ReleaseInfo release) {
         static CartLine from(CartItem item) {
             var option = item.getOption();
             var product = option.getProduct();
             return new CartLine(item.getId(), product.getId(), product.getBrand().getName(), product.getName(),
                     product.getCategory(), product.getColorHex(), product.getMainImageId(), option.getSize(),
                     product.getSalePrice(), item.getQuantity(), option.getAvailableStock(),
-                    ReleaseInfo.from(product));
+                    product.isOnSale(), ReleaseInfo.from(product));
         }
     }
 
@@ -39,12 +45,19 @@ public class CartService {
         return cartItemRepository.findByMemberIdOrderByIdDesc(memberId).stream().map(CartLine::from).toList();
     }
 
+    /** 주문과 같이 장바구니, 재고 순서로 잠급니다. 잠근 다음에 읽은 값이 최신이도록 READ_COMMITTED로 실행합니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void add(Long memberId, Long optionId, int quantity) {
+        var locked = lockByOption(memberId, optionId);
         // 옵션 행을 잠가 같은 옵션을 동시에 담을 때 중복 행이 생기지 않게 합니다.
         ProductOption option = optionRepository.findAllForUpdate(List.of(optionId)).stream().findFirst()
                 .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
-        var existing = cartItemRepository.findByMemberIdAndOptionId(memberId, optionId);
+        // 처음에 없던 줄도 옵션을 기다리는 사이 다른 요청이 담았을 수 있습니다.
+        var existing = locked.or(() -> lockByOption(memberId, optionId));
         int total = quantity + existing.map(CartItem::getQuantity).orElse(0);
+        if (total > MAX_QUANTITY) {
+            throw ApiException.conflict("한 사이즈는 %d개까지 담을 수 있습니다.".formatted(MAX_QUANTITY));
+        }
         requireStock(option, total);
         requireRelease(option, total);
         existing.ifPresentOrElse(
@@ -53,23 +66,27 @@ public class CartService {
                         new CartItem(memberRepository.getReferenceById(memberId), option, total)));
     }
 
+    /** 담은 뒤에 재고가 줄거나 구매 제한이 생겼어도 수량을 줄이는 것은 막지 않습니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeQuantity(Long memberId, Long itemId, int quantity) {
-        CartItem item = find(memberId, itemId);
-        requireStock(item.getOption(), quantity);
-        // 담은 뒤에 제한이 생겼어도 수량을 줄이는 것은 막지 않습니다.
+        CartItem item = cartItemRepository.findForUpdate(itemId, memberId)
+                .orElseThrow(() -> ApiException.notFound("장바구니 상품을 찾을 수 없습니다."));
         if (quantity > item.getQuantity()) {
+            requireStock(item.getOption(), quantity);
             requireRelease(item.getOption(), quantity);
         }
         item.setQuantity(quantity);
     }
 
+    /** 다른 탭에서 먼저 지웠거나 주문한 상품이면 그대로 성공으로 봅니다. */
     public void remove(Long memberId, Long itemId) {
-        cartItemRepository.delete(find(memberId, itemId));
+        cartItemRepository.deleteByIdAndMember(itemId, memberId);
     }
 
-    private CartItem find(Long memberId, Long itemId) {
-        return cartItemRepository.findByIdAndMemberId(itemId, memberId)
-                .orElseThrow(() -> ApiException.notFound("장바구니 상품을 찾을 수 없습니다."));
+    /** 지울 때와 같은 순서로 잠기도록 번호를 먼저 찾고 그 번호로 잠급니다. 옵션으로 바로 잠그면 교착될 수 있습니다. */
+    private Optional<CartItem> lockByOption(Long memberId, Long optionId) {
+        return cartItemRepository.findIdByOption(memberId, optionId)
+                .flatMap(id -> cartItemRepository.findForUpdate(id, memberId));
     }
 
     /** 미리 알려 주는 확인입니다. 이미 산 수량까지 합친 제한은 주문할 때 OrderService가 지킵니다. */

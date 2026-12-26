@@ -88,7 +88,12 @@ public class AdminProductService {
                 .createdAt(Instant.now()).build();
         product.setRelease(release);
         options.forEach(option -> product.addOption(option.size().strip(), option.stock()));
-        return productRepository.save(product).getId();
+        try {
+            return productRepository.saveAndFlush(product).getId();
+        } catch (DataIntegrityViolationException e) {
+            // DB는 전각과 반각처럼 위에서 거르지 못한 차이도 같은 사이즈로 봅니다.
+            throw duplicateSize();
+        }
     }
 
     public void edit(Long id, ProductForm form) {

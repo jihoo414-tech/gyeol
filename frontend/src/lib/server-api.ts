@@ -1,3 +1,4 @@
+import { cache } from "react";
 import "server-only";
 import type { BrandDetail, BrandSummary, FilterOptions, Page, Product, ProductDetail, RankingItem } from "./types";
 
@@ -9,6 +10,8 @@ async function get<T>(path: string): Promise<T | null> {
   if (!response.ok) throw new Error(`상품 API 오류: ${response.status}`);
   return response.json();
 }
+
+const isId = (id: string) => /^\d{1,18}$/.test(id);
 
 export async function getProducts(params: Record<string, string> | URLSearchParams): Promise<Page<Product>> {
   const page = await get<Page<Product>>(`/api/products?${new URLSearchParams(params)}`);
@@ -28,9 +31,8 @@ export async function getBrands(): Promise<BrandSummary[]> {
   return brands;
 }
 
-export function getBrand(id: string) {
-  return get<BrandDetail>(`/api/brands/${encodeURIComponent(id)}`);
-}
+// 화면과 탭 제목이 함께 쓰므로 한 번 그리는 동안 같은 조회를 두 번 보내지 않습니다.
+export const getBrand = cache(async (id: string) => (isId(id) ? get<BrandDetail>(`/api/brands/${id}`) : null));
 
 export async function getRanking(params: Record<string, string>): Promise<RankingItem[]> {
   const ranking = await get<RankingItem[]>(`/api/rankings?${new URLSearchParams(params)}`);
@@ -42,6 +44,5 @@ export async function getSimilar(id: number): Promise<Product[]> {
   return (await get<Product[]>(`/api/products/${id}/similar`)) ?? [];
 }
 
-export function getProduct(id: string) {
-  return get<ProductDetail>(`/api/products/${encodeURIComponent(id)}`);
-}
+/** 판매를 멈췄거나 없는 상품이면 null입니다. */
+export const getProduct = cache(async (id: string) => (isId(id) ? get<ProductDetail>(`/api/products/${id}`) : null));
