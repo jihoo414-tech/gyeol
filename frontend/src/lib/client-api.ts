@@ -62,7 +62,9 @@ export function nextPath() {
   const next = new URLSearchParams(window.location.search).get("next") ?? "/";
   try {
     const url = new URL(next, window.location.origin);
-    return url.origin === window.location.origin ? url.pathname + url.search : "/";
+    // "/.//evil.test"은 출처는 같지만 경로가 "//evil.test"가 되어 다른 사이트 주소로 쓰입니다.
+    if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return "/";
+    return url.pathname + url.search;
   } catch {
     return "/";
   }
