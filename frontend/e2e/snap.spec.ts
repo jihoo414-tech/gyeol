@@ -82,9 +82,17 @@ test("좋아요를 누르고 취소하고, 올린 사람이 지운다", async ({
   await like.click();
   await expect(like).toHaveText("좋아요 0");
 
+  // Next.js가 줄여서 보관한 사진도 스냅과 함께 열리지 않아야 합니다.
+  const photo = page.getByRole("img", { name: "김**의 코디" }).filter({ visible: true }).first();
+  await expect.poll(() => photo.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  const photoUrl = await photo.evaluate((e: HTMLImageElement) => e.currentSrc);
+  expect(photoUrl).toContain("/_next/image");
+  expect((await page.request.get(photoUrl)).status()).toBe(200);
+
   page.on("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "내 스냅" })).toBeVisible();
+  expect((await page.request.get(photoUrl)).status()).toBe(404);
   await expect(page.getByText("아직 올린 스냅이 없습니다.")).toBeVisible();
 });
 
