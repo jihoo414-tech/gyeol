@@ -17,9 +17,11 @@ import com.gyeol.shop.order.ReturnService;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
+import com.gyeol.shop.product.ProductRepository;
 import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.restock.RestockAlertService;
 import com.gyeol.shop.restock.RestockAlertService.AlertResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +34,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -47,6 +50,8 @@ class RestockAlertTests {
     @Autowired OrderService orderService;
     @Autowired ReturnService returnService;
     @Autowired RestockAlertService alertService;
+    @Autowired ProductRepository productRepository;
+    @Autowired TransactionTemplate transaction;
 
     @Test
     void 품절된_사이즈에_신청하고_재고가_들어오면_읽지_않은_알림이_된다() throws Exception {
@@ -184,6 +189,50 @@ class RestockAlertTests {
                 } else {
                     assertThat(alertService.list(member.getId())).noneMatch(a -> a.optionId().equals(optionId));
                 }
+            }
+        }
+    }
+
+    /** 취소와 반품은 알림 행 다음에 상품 행을 잠급니다. 재고 조정이 상품 행까지 기다리면 서로 막힐 수 있습니다. */
+    @Test
+    void 상품_행이_잠겨_있어도_재고를_조정하고_알린다() {
+        LoginMember member = member();
+        Long productId = product(0);
+        Long optionId = option(productId);
+        alertService.request(member.getId(), optionId);
+
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            transaction.executeWithoutResult(tx -> {
+                productRepository.changeSalesCount(productId, 1);
+                assertThat(pool.submit(() -> productService.adjustStock(optionId, 1)))
+                        .succeedsWithin(Duration.ofSeconds(5));
+            });
+        }
+        assertThat(alertService.countUnread(member.getId())).isEqualTo(1);
+    }
+
+    @Test
+    void 판매_재개와_입고가_겹쳐도_알림이_빠지지_않는다() throws Exception {
+        LoginMember member = member();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 20; i++) {
+                Long productId = product(0);
+                Long optionId = option(productId);
+                alertService.request(member.getId(), optionId);
+                productService.changeOnSale(productId, false);
+                var start = new CyclicBarrier(2);
+                var resume = pool.submit(() -> {
+                    start.await();
+                    productService.changeOnSale(productId, true);
+                    return null;
+                });
+                var restock = pool.submit(() -> {
+                    start.await();
+                    return productService.adjustStock(optionId, 1);
+                });
+                resume.get();
+                restock.get();
+                assertThat(alert(member, optionId).restockedAt()).isNotNull();
             }
         }
     }

@@ -16,6 +16,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -101,7 +102,11 @@ public class AdminProductService {
                 form.listPrice(), form.discountRate(), form.colorHex());
     }
 
-    /** 판매를 멈춘 동안 들어온 재고는 다시 판매할 때 알립니다. 그때 겹치는 재고 변경을 놓치지 않게 옵션을 잠급니다. */
+    /**
+     * 판매를 멈춘 동안 들어온 재고는 다시 판매할 때 알립니다. 그때 겹치는 재고 변경을 놓치지 않게 옵션을 잠급니다.
+     * 격리 수준은 adjustStock과 같은 이유로 낮춥니다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeOnSale(Long id, boolean onSale) {
         Product product = find(id);
         var optionIds = product.getOptions().stream().map(ProductOption::getId).toList();
@@ -131,7 +136,9 @@ public class AdminProductService {
     /**
      * 재고를 늘리거나 줄이고 바뀐 재고를 돌려줍니다.
      * 값을 통째로 덮어쓰면 그사이 들어온 주문의 차감이 사라지므로, 행을 잠그고 증감만 합니다.
+     * 기본 격리 수준에서는 알림을 바꿀 때 상품 행까지 잠가서, 취소나 반품과 서로 기다리다 실패할 수 있습니다.
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int adjustStock(Long optionId, int change) {
         ProductOption option = optionRepository.findAllForUpdate(List.of(optionId)).stream().findFirst()
                 .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
