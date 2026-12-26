@@ -1,0 +1,36 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page } from "@playwright/test";
+
+/** 테스트마다 새 회원을 만들어 서로 영향을 주지 않게 합니다. */
+export async function signUp(page: Page, next = "/") {
+  if (!page.url().includes("/signup")) await page.goto(`/signup?next=${encodeURIComponent(next)}`);
+  // Next.js는 이전 화면(로그인 폼)을 숨긴 채 남겨 두므로 보이는 칸만 고릅니다.
+  const field = (label: string) => page.getByLabel(label).filter({ visible: true });
+  await field("이름").fill("김하나");
+  await field("이메일").fill(`${randomUUID()}@example.com`);
+  await field("비밀번호").fill("test-pass-1");
+  await page.getByRole("button", { name: "가입하기" }).click();
+  await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+}
+
+export async function openProduct(page: Page, name: string) {
+  await page.goto(`/products?q=${encodeURIComponent(name)}`);
+  await page.getByRole("main").getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+/** 사이즈가 하나뿐인 상품을 장바구니에 담고 장바구니로 갑니다. */
+export async function addToCart(page: Page, name: string) {
+  await openProduct(page, name);
+  await page.getByRole("button", { name: "장바구니 담기" }).click();
+  await page.getByRole("link", { name: "장바구니 보기" }).click();
+  await expect(page.getByRole("heading", { name: "장바구니" })).toBeVisible();
+}
+
+export async function placeOrder(page: Page) {
+  await page.getByLabel("받는 분").fill("김하나");
+  await page.getByLabel("연락처").fill("010-1234-5678");
+  await page.getByLabel("주소").fill("서울시 테스트로 1");
+  await page.getByRole("button", { name: "모의 결제로 주문하기" }).click();
+  await expect(page.getByRole("heading", { name: "주문이 완료됐습니다" })).toBeVisible();
+}

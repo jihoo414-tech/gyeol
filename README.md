@@ -21,7 +21,7 @@
 | 프론트엔드 | Next.js 16, TypeScript, Tailwind CSS 4 |
 | 백엔드 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA, Lombok |
 | DB | MySQL 9.7 |
-| 테스트 | JUnit, Testcontainers |
+| 테스트 | JUnit, Testcontainers, Playwright |
 
 ## 실행
 
@@ -72,9 +72,13 @@ cd backend
 cd frontend
 npm run lint
 npm run build
+npx playwright install chromium   # 처음 한 번만
+npm run e2e                       # Docker 필요
 ```
 
-PR을 올리거나 `main`에 병합하면 GitHub Actions가 백엔드 테스트와 빌드, 프론트엔드 린트와 빌드를 자동으로 실행합니다.
+`npm run e2e`는 백엔드와 프론트엔드를 켜고 브라우저로 주요 화면을 검사합니다. 8080과 3000 포트에 이미 켜 둔 서버가 있으면 그 서버를 그대로 쓰고, 테스트용 회원과 주문이 그 DB에 남습니다.
+
+PR을 올리거나 `main`에 병합하면 GitHub Actions가 백엔드 테스트와 빌드, 프론트엔드 린트와 빌드, 브라우저 테스트를 자동으로 실행합니다.
 
 ## 작업 방식
 
