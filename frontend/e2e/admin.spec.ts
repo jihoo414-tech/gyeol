@@ -1,19 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Locator } from "@playwright/test";
-import { addToCart, openProduct, placeOrder, signInAsAdmin, signUp } from "./helpers";
-
-/** 주문을 배송 완료까지 넘기고, 로그인한 관리자 화면을 돌려줍니다. */
-async function deliverAsAdmin(browser: Browser, orderId?: string) {
-  const admin = await browser.newPage();
-  admin.on("dialog", (dialog) => dialog.accept());
-  await signInAsAdmin(admin, "/admin/orders");
-  const order = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
-  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
-    await order.getByRole("button", { name: step }).click();
-  }
-  await expect(order).toContainText("배송 완료");
-  return admin;
-}
+import { expect, test, type Locator } from "@playwright/test";
+import { addToCart, deliverAsAdmin, openProduct, placeOrder, signInAsAdmin, signUp } from "./helpers";
 
 test("일반 회원은 관리 화면을 볼 수 없다", async ({ page }) => {
   await signUp(page);

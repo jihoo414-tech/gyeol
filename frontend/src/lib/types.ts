@@ -153,6 +153,9 @@ export type ReturnInfo = {
   /** 교환해서 받을 사이즈. 반품이면 null입니다. */
   exchangeSize: string | null;
   refundPrice: number;
+  refundPoints: number;
+  /** 반품을 완료하면서 되돌린 구매 적립금 */
+  revokedPoints: number;
   rejectReason: string | null;
   requestedAt: string;
   processedAt: string | null;
@@ -185,6 +188,9 @@ export type Order = {
   totalPrice: number;
   discountPrice: number;
   couponName: string | null;
+  usedPoints: number;
+  /** 배송이 끝나면 쌓이는 적립금 */
+  rewardPoints: number;
   orderedAt: string;
   returnableUntil: string | null;
   items: OrderItem[];
@@ -234,6 +240,27 @@ export type Coupon = {
 export type AvailableCoupon = { coupon: Coupon; soldOut: boolean; received: boolean };
 
 export type MyCoupon = { id: number; coupon: Coupon; used: boolean; expired: boolean };
+
+export const POINT_TYPE = {
+  ORDER_REWARD: "구매 적립",
+  ORDER_REVOKE: "반품으로 구매 적립 취소",
+  ORDER_USE: "주문에 사용",
+  ORDER_REFUND: "취소·반품으로 돌려받음",
+  REVIEW_REWARD: "리뷰 적립",
+  REVIEW_REVOKE: "리뷰 적립 취소",
+} as const;
+
+export type PointHistory = {
+  id: number;
+  type: keyof typeof POINT_TYPE;
+  amount: number;
+  orderId: number | null;
+  productId: number | null;
+  createdAt: string;
+};
+
+/** 이미 쓴 적립금이 반품으로 취소되면 balance가 음수일 수 있습니다. */
+export type Points = { balance: number; rewardPercent: number; reviewReward: number; history: Page<PointHistory> };
 
 /** 화면에 미리 보여 줄 할인 금액. 실제 금액은 주문할 때 서버(Coupon.discountFor)가 같은 규칙으로 정합니다. */
 export function couponDiscount(coupon: Coupon, orderPrice: number) {

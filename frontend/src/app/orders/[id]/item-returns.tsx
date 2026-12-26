@@ -51,11 +51,13 @@ export function ItemReturns({
   orderId,
   item,
   discounted,
+  usedPoints,
   reload,
 }: {
   orderId: number;
   item: OrderItem;
   discounted: boolean;
+  usedPoints: boolean;
   reload: () => Promise<void>;
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
@@ -99,8 +101,10 @@ export function ItemReturns({
               {info.status !== "REJECTED" && info.exchangeSize === null && (
                 <p>
                   {info.status === "COMPLETED" ? "환불 금액" : "환불 예정 금액"} {won(info.refundPrice)}
+                  {info.refundPoints > 0 && `, 적립금 ${won(info.refundPoints)}`}
                 </p>
               )}
+              {info.revokedPoints > 0 && <p>구매 적립 {won(info.revokedPoints)} 취소</p>}
               {info.rejectReason && <p>거절 사유: {info.rejectReason}</p>}
               <p className="text-muted">
                 {orderDate(info.requestedAt)} 신청
@@ -166,6 +170,12 @@ export function ItemReturns({
           {kind === "반품" && discounted && (
             <p className="text-sm text-muted">
               쿠폰 할인은 상품 금액 비율로 나눠 환불 금액에서 빼고, 쓴 쿠폰은 돌아오지 않습니다.
+            </p>
+          )}
+          {kind === "반품" && (
+            <p className="text-sm text-muted">
+              {usedPoints && "쓴 적립금은 상품 금액 비율로 나눠 적립금으로 돌려드립니다. "}
+              반품이 완료되면 이 상품으로 쌓인 적립금은 취소됩니다.
             </p>
           )}
           <div className="flex items-center gap-6">
