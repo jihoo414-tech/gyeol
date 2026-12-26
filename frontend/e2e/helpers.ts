@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 
 /** 테스트마다 새 회원을 만들어 서로 영향을 주지 않게 합니다. */
 export async function signUp(page: Page, next = "/") {
@@ -34,4 +34,26 @@ export async function placeOrder(page: Page) {
   await page.getByLabel("주소").fill("서울시 테스트로 1");
   await page.getByRole("button", { name: "모의 결제로 주문하기" }).click();
   await expect(page.getByRole("heading", { name: "주문이 완료됐습니다" })).toBeVisible();
+}
+
+/** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
+export async function signInAsAdmin(page: Page, next: string) {
+  await page.goto(`/login?next=${next}`);
+  await page.getByLabel("이메일").fill("admin@example.com");
+  await page.getByLabel("비밀번호").fill("admin-pass-1");
+  await page.getByRole("main").getByRole("button", { name: "로그인" }).click();
+  await expect(page.getByRole("link", { name: "관리", exact: true })).toBeVisible();
+}
+
+/** 주문을 배송 완료까지 넘기고, 로그인한 관리자 화면을 돌려줍니다. */
+export async function deliverAsAdmin(browser: Browser, orderId?: string) {
+  const admin = await browser.newPage();
+  admin.on("dialog", (dialog) => dialog.accept());
+  await signInAsAdmin(admin, "/admin/orders");
+  const order = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
+    await order.getByRole("button", { name: step }).click();
+  }
+  await expect(order).toContainText("배송 완료");
+  return admin;
 }

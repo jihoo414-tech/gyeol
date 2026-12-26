@@ -38,16 +38,17 @@ class RecommendTests {
     @Autowired RecommendRepository recommendRepository;
 
     @Test
-    void 비슷한_상품은_분류_브랜드_가격_순서로_고른다() throws Exception {
+    void 비슷한_상품은_하위_분류_분류_브랜드_가격_순서로_고른다() throws Exception {
         Brand brand = brand();
-        Product viewed = product(brand, Category.BAG, PRICE, 5);
-        Product otherCategory = product(brand, Category.SHOES, PRICE, 5);
-        Product farPrice = product(brand(), Category.BAG, PRICE - 200_000, 5);
-        Product nearPrice = product(brand(), Category.BAG, PRICE + 100_000, 5);
+        Product viewed = product(brand, SubCategory.BACKPACK, PRICE, 5);
+        Product otherCategory = product(brand, SubCategory.SNEAKERS, PRICE, 5);
+        Product otherSub = product(brand, SubCategory.TOTE_BAG, PRICE, 5);
+        Product farPrice = product(brand(), SubCategory.BACKPACK, PRICE - 200_000, 5);
+        Product nearPrice = product(brand(), SubCategory.BACKPACK, PRICE + 100_000, 5);
         // 브랜드가 같으면 가격 차이가 더 커도 앞에 옵니다.
-        Product sameBrand = product(brand, Category.BAG, PRICE - 5_000_000, 5);
-        Product soldOut = product(brand, Category.BAG, PRICE, 0);
-        Product stopped = product(brand, Category.BAG, PRICE, 5);
+        Product sameBrand = product(brand, SubCategory.BACKPACK, PRICE - 5_000_000, 5);
+        Product soldOut = product(brand, SubCategory.BACKPACK, PRICE, 0);
+        Product stopped = product(brand, SubCategory.BACKPACK, PRICE, 5);
         stopped.setOnSale(false);
         productRepository.save(stopped);
 
@@ -60,9 +61,11 @@ class RecommendTests {
                 .andExpect(jsonPath("$[*].id").value(not(hasItem(stopped.getId().intValue()))));
 
         // 분류가 다른 상품은 다른 테스트가 만든 가방 수에 따라 여덟 개 밖으로 밀릴 수 있어 넉넉히 찾아 확인합니다.
-        assertThat(recommendRepository.findSimilar(viewed.getId(), Category.BAG, brand.getId(), PRICE, Limit.of(1000)))
+        assertThat(recommendRepository.findSimilar(viewed.getId(), Category.BAG, SubCategory.BACKPACK,
+                brand.getId(), PRICE, Limit.of(1000)))
                 .extracting(Product::getId)
-                .containsSubsequence(sameBrand.getId(), nearPrice.getId(), farPrice.getId(), otherCategory.getId());
+                .containsSubsequence(sameBrand.getId(), nearPrice.getId(), farPrice.getId(),
+                        otherSub.getId(), otherCategory.getId());
 
         mvc.perform(get("/api/products/" + stopped.getId() + "/similar")).andExpect(status().isNotFound());
         mvc.perform(get("/api/products/999999/similar")).andExpect(status().isNotFound());
@@ -71,18 +74,18 @@ class RecommendTests {
     @Test
     void 비슷한_상품은_여덟_개까지만_준다() throws Exception {
         Brand brand = brand();
-        Product viewed = product(brand, Category.OUTER, PRICE, 5);
+        Product viewed = product(brand, SubCategory.COAT, PRICE, 5);
         for (int i = 0; i < 9; i++) {
-            product(brand, Category.OUTER, PRICE, 5);
+            product(brand, SubCategory.COAT, PRICE, 5);
         }
         similar(viewed).andExpect(jsonPath("$.length()").value(8));
     }
 
     @Test
     void 최근_본_상품은_받은_순서대로_주고_볼_수_없는_상품은_뺀다() throws Exception {
-        Product first = product(brand(), Category.TOP, 10_000, 5);
-        Product second = product(brand(), Category.TOP, 10_000, 0);
-        Product stopped = product(brand(), Category.TOP, 10_000, 5);
+        Product first = product(brand(), SubCategory.TSHIRT, 10_000, 5);
+        Product second = product(brand(), SubCategory.TSHIRT, 10_000, 0);
+        Product stopped = product(brand(), SubCategory.TSHIRT, 10_000, 5);
         stopped.setOnSale(false);
         productRepository.save(stopped);
 
@@ -111,8 +114,8 @@ class RecommendTests {
         return brandRepository.save(new Brand("테스트-" + UUID.randomUUID().toString().substring(0, 8)));
     }
 
-    private Product product(Brand brand, Category category, int price, int stock) {
-        Product product = Product.builder().brand(brand).name("테스트 상품").category(category)
+    private Product product(Brand brand, SubCategory subCategory, int price, int stock) {
+        Product product = Product.builder().brand(brand).name("테스트 상품").subCategory(subCategory)
                 .description("테스트").listPrice(price).discountRate(0).colorHex("#000000")
                 .createdAt(Instant.now()).build();
         product.addOption("M", stock);

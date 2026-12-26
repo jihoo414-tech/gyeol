@@ -10,7 +10,7 @@ public enum OrderStatus {
     SHIPPING,
     /** 배송 완료 */
     DELIVERED,
-    /** 주문 취소. 재고와 쿠폰을 되돌린 상태 */
+    /** 주문 취소. 재고, 쿠폰, 적립금을 되돌린 상태 */
     CANCELED;
 
     boolean canCancel() {

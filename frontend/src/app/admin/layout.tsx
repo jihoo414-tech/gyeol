@@ -15,10 +15,13 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
           주문
         </Link>
         <Link href="/admin/returns" className="py-2 hover:text-cobalt">
-          반품
+          반품·교환
         </Link>
         <Link href="/admin/coupons" className="py-2 hover:text-cobalt">
           쿠폰
+        </Link>
+        <Link href="/admin/questions" className="py-2 hover:text-cobalt">
+          문의
         </Link>
       </nav>
       <AdminGate>{children}</AdminGate>

@@ -8,6 +8,41 @@ export const CATEGORIES: { value: Category; label: string }[] = [
   { value: "BAG", label: "가방" },
 ];
 
+/** 하위 분류. 서버의 SubCategory와 같은 값을 씁니다. */
+export const SUB_CATEGORIES = [
+  { value: "JACKET", label: "재킷", category: "OUTER" },
+  { value: "COAT", label: "코트", category: "OUTER" },
+  { value: "PADDING", label: "패딩", category: "OUTER" },
+  { value: "CARDIGAN", label: "카디건", category: "OUTER" },
+  { value: "OUTER_ETC", label: "기타 아우터", category: "OUTER" },
+  { value: "TSHIRT", label: "티셔츠", category: "TOP" },
+  { value: "SHIRT", label: "셔츠", category: "TOP" },
+  { value: "KNIT", label: "니트", category: "TOP" },
+  { value: "SWEATSHIRT", label: "스웨트셔츠", category: "TOP" },
+  { value: "HOODIE", label: "후드", category: "TOP" },
+  { value: "TOP_ETC", label: "기타 상의", category: "TOP" },
+  { value: "DENIM", label: "데님", category: "PANTS" },
+  { value: "SLACKS", label: "슬랙스", category: "PANTS" },
+  { value: "COTTON_PANTS", label: "면바지", category: "PANTS" },
+  { value: "CARGO_PANTS", label: "카고 팬츠", category: "PANTS" },
+  { value: "TRAINING_PANTS", label: "트레이닝 팬츠", category: "PANTS" },
+  { value: "SHORTS", label: "반바지", category: "PANTS" },
+  { value: "PANTS_ETC", label: "기타 바지", category: "PANTS" },
+  { value: "SNEAKERS", label: "스니커즈", category: "SHOES" },
+  { value: "DRESS_SHOES", label: "구두", category: "SHOES" },
+  { value: "BOOTS", label: "부츠", category: "SHOES" },
+  { value: "OUTDOOR_SHOES", label: "등산화", category: "SHOES" },
+  { value: "SANDALS", label: "샌들", category: "SHOES" },
+  { value: "SHOES_ETC", label: "기타 신발", category: "SHOES" },
+  { value: "TOTE_BAG", label: "토트백", category: "BAG" },
+  { value: "BACKPACK", label: "백팩", category: "BAG" },
+  { value: "SHOULDER_BAG", label: "숄더백", category: "BAG" },
+  { value: "CROSSBODY_BAG", label: "크로스백", category: "BAG" },
+  { value: "BAG_ETC", label: "기타 가방", category: "BAG" },
+] as const satisfies { value: string; label: string; category: Category }[];
+
+export type SubCategory = (typeof SUB_CATEGORIES)[number]["value"];
+
 export const SORTS = [
   { value: "POPULAR", label: "많이 팔린 순" },
   { value: "NEWEST", label: "새로 나온 순" },
@@ -17,9 +52,11 @@ export const SORTS = [
 
 export type Product = {
   id: number;
+  brandId: number;
   brand: string;
   name: string;
   category: Category;
+  subCategory: SubCategory;
   listPrice: number;
   discountRate: number;
   salePrice: number;
@@ -41,6 +78,20 @@ export type ProductDetail = {
   options: ProductOption[];
   imageIds: string[];
 };
+
+/** 필터에서 고를 수 있는 항목. 상품이 없으면 가격은 null입니다. */
+export type FilterOptions = {
+  /** 고른 하위 분류와 상관없이, 분류 안에 상품이 있는 하위 분류 */
+  subCategories: SubCategory[];
+  brands: { id: number; name: string }[];
+  sizes: string[];
+  minPrice: number | null;
+  maxPrice: number | null;
+};
+
+export type BrandSummary = { id: number; name: string; productCount: number };
+
+export type BrandDetail = { id: number; name: string; categories: Category[] };
 
 export type Page<T> = { items: T[]; page: number; totalPages: number; totalItems: number };
 
@@ -75,10 +126,11 @@ export type OrderStatus = keyof typeof ORDER_STATUS;
 /** 취소를 뺀 진행 순서 */
 export const SHIPPING_STEPS: OrderStatus[] = ["PAID", "PREPARING", "SHIPPING", "DELIVERED"];
 
+/** 반품과 교환이 함께 쓰는 처리 상태 */
 export const RETURN_STATUS = {
-  REQUESTED: "반품 신청됨",
-  COMPLETED: "반품 완료",
-  REJECTED: "반품 거절",
+  REQUESTED: "신청됨",
+  COMPLETED: "완료",
+  REJECTED: "거절",
 } as const;
 
 export type ReturnStatus = keyof typeof RETURN_STATUS;
@@ -98,11 +150,21 @@ export type ReturnInfo = {
   quantity: number;
   reason: ReturnReason;
   detail: string | null;
+  /** 교환해서 받을 사이즈. 반품이면 null입니다. */
+  exchangeSize: string | null;
   refundPrice: number;
+  refundPoints: number;
+  /** 반품을 완료하면서 되돌린 구매 적립금 */
+  revokedPoints: number;
   rejectReason: string | null;
   requestedAt: string;
   processedAt: string | null;
 };
+
+export const returnKind = (info: ReturnInfo) => (info.exchangeSize === null ? "반품" : "교환");
+
+/** 예: 반품 신청됨, 교환 완료 */
+export const returnStatus = (info: ReturnInfo) => `${returnKind(info)} ${RETURN_STATUS[info.status]}`;
 
 export type AdminReturn = {
   info: ReturnInfo;
@@ -114,7 +176,7 @@ export type AdminReturn = {
   size: string;
 };
 
-/** returnableQuantity는 지금 반품을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
+/** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
 export type OrderItem = Omit<CartLine, "stock"> & { returnableQuantity: number; returns: ReturnInfo[] };
 
 export type Order = {
@@ -126,12 +188,22 @@ export type Order = {
   totalPrice: number;
   discountPrice: number;
   couponName: string | null;
+  usedPoints: number;
+  /** 배송이 끝나면 쌓이는 적립금 */
+  rewardPoints: number;
   orderedAt: string;
   returnableUntil: string | null;
   items: OrderItem[];
 };
 
-export type Review = { id: number; rating: number; content: string; author: string; createdAt: string };
+export type Review = {
+  id: number;
+  rating: number;
+  content: string;
+  author: string;
+  createdAt: string;
+  imageIds: string[];
+};
 
 export const REVIEW_SORTS = [
   { value: "NEWEST", label: "최신순" },
@@ -144,6 +216,37 @@ export type ReviewSort = (typeof REVIEW_SORTS)[number]["value"];
 export type ProductReviews = { averageRating: number | null; reviews: Page<Review> };
 
 export type MyReview = { purchased: boolean; review: Review | null };
+
+/** 볼 수 없는 비밀글이면 content와 answer가 null입니다. */
+export type Question = {
+  id: number;
+  content: string | null;
+  secret: boolean;
+  author: string;
+  createdAt: string;
+  answered: boolean;
+  answer: string | null;
+  answeredAt: string | null;
+  mine: boolean;
+};
+
+export type ProductQuestion = {
+  question: Question;
+  productId: number;
+  brand: string;
+  productName: string;
+  onSale: boolean;
+};
+
+/** restockedAt이 null이면 아직 재고를 기다리는 중입니다. */
+export type RestockAlert = {
+  optionId: number;
+  product: Product;
+  size: string;
+  stock: number;
+  restockedAt: string | null;
+  read: boolean;
+};
 
 export type Coupon = {
   id: number;
@@ -158,6 +261,27 @@ export type Coupon = {
 export type AvailableCoupon = { coupon: Coupon; soldOut: boolean; received: boolean };
 
 export type MyCoupon = { id: number; coupon: Coupon; used: boolean; expired: boolean };
+
+export const POINT_TYPE = {
+  ORDER_REWARD: "구매 적립",
+  ORDER_REVOKE: "반품으로 구매 적립 취소",
+  ORDER_USE: "주문에 사용",
+  ORDER_REFUND: "취소·반품으로 돌려받음",
+  REVIEW_REWARD: "리뷰 적립",
+  REVIEW_REVOKE: "리뷰 적립 취소",
+} as const;
+
+export type PointHistory = {
+  id: number;
+  type: keyof typeof POINT_TYPE;
+  amount: number;
+  orderId: number | null;
+  productId: number | null;
+  createdAt: string;
+};
+
+/** 이미 쓴 적립금이 반품으로 취소되면 balance가 음수일 수 있습니다. */
+export type Points = { balance: number; rewardPercent: number; reviewReward: number; history: Page<PointHistory> };
 
 /** 화면에 미리 보여 줄 할인 금액. 실제 금액은 주문할 때 서버(Coupon.discountFor)가 같은 규칙으로 정합니다. */
 export function couponDiscount(coupon: Coupon, orderPrice: number) {

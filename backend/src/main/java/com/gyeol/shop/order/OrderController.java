@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Set;
@@ -30,6 +31,7 @@ public class OrderController {
             @NotBlank(message = "주소를 입력해 주세요.")
             @Size(max = 200, message = "주소는 200자 이하로 입력해 주세요.") String address,
             Long memberCouponId,
+            @PositiveOrZero(message = "적립금은 0원 이상이어야 합니다.") Long usedPoints,
             /* 화면에 보여 준 결제 금액 */ Long expectedPrice) {
     }
 
@@ -40,7 +42,8 @@ public class OrderController {
     @ResponseStatus(HttpStatus.CREATED)
     public OrderCreated place(@AuthenticationPrincipal LoginMember member, @Valid @RequestBody OrderRequest request) {
         return new OrderCreated(orderService.place(member.getId(), request.cartItemIds(),
-                request.receiverName(), request.phone(), request.address(), request.memberCouponId(), request.expectedPrice()));
+                request.receiverName(), request.phone(), request.address(), request.memberCouponId(),
+                request.usedPoints() == null ? 0 : request.usedPoints(), request.expectedPrice()));
     }
 
     @PostMapping("/{id}/cancel")

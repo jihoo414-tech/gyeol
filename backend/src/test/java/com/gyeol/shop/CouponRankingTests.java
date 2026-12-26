@@ -264,7 +264,7 @@ class CouponRankingTests {
 
     private Long order(LoginMember member, Long itemId, Long memberCouponId) {
         return orderService.place(member.getId(), Set.of(itemId), "테스터", "010-0000-0000", "서울시 테스트로 1",
-                memberCouponId, null);
+                memberCouponId, 0, null);
     }
 
     private LoginMember member() {
@@ -275,7 +275,7 @@ class CouponRankingTests {
 
     private Product product() {
         Brand brand = brandRepository.save(new Brand("테스트-" + UUID.randomUUID().toString().substring(0, 8)));
-        Product product = Product.builder().brand(brand).name("테스트 상품").category(Category.TOP)
+        Product product = Product.builder().brand(brand).name("테스트 상품").subCategory(SubCategory.TSHIRT)
                 .description("테스트").listPrice(9990).discountRate(0).colorHex("#000000")
                 .createdAt(Instant.now()).build();
         product.addOption("M", 50);

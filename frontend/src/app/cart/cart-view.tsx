@@ -8,7 +8,7 @@ import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { useSession } from "@/components/session";
 import { api, errorMessage } from "@/lib/client-api";
-import { couponDiscount, won, type Address, type CartLine, type MyCoupon } from "@/lib/types";
+import { couponDiscount, won, type Address, type CartLine, type MyCoupon, type Points } from "@/lib/types";
 
 const addressOption =
   "flex cursor-pointer items-start gap-3 border border-line bg-white p-3 has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-cobalt";
@@ -21,6 +21,8 @@ export function CartView() {
   const { data: addresses, error: addressError, load: loadAddresses } = useMemberData<Address[]>("/api/addresses");
   // 고르기 전(null)에는 기본 배송지를 씁니다.
   const [addressId, setAddressId] = useState<number | "new" | null>(null);
+  const { data: points, load: loadPoints } = useMemberData<Points>("/api/points");
+  const [pointInput, setPointInput] = useState("");
   const [couponId, setCouponId] = useState("");
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,11 @@ export function CartView() {
   // 상품을 빼서 최소 주문 금액에 못 미치면 쿠폰을 적용하지 않습니다.
   const applied = usable.find((c) => String(c.id) === couponId && total >= c.coupon.minOrderPrice);
   const discount = applied ? couponDiscount(applied.coupon, total) : 0;
+  // 상품이나 쿠폰을 바꿔 쓸 수 있는 금액이 줄면 적립금도 그만큼만 씁니다.
+  const balance = Math.max(points?.balance ?? 0, 0);
+  const maxPoints = Math.min(balance, total - discount);
+  const usedPoints = Math.min(Number(pointInput), maxPoints);
+  const payment = total - discount - usedPoints;
   // 목록의 맨 앞이 기본 배송지입니다. 고른 배송지가 지워졌을 때도 기본 배송지로 돌아갑니다.
   const saved = addresses ?? [];
   const shipTo = addressId === "new" ? undefined : (saved.find((a) => a.id === addressId) ?? saved[0]);
@@ -58,7 +65,7 @@ export function CartView() {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      await Promise.all([load(), loadCoupons(), refresh()]);
+      await Promise.all([load(), loadCoupons(), loadPoints(), refresh()]);
       setBusy(false);
     }
   }
@@ -86,7 +93,8 @@ export function CartView() {
         ...shipping,
         cartItemIds: chosen.map((line) => line.id),
         memberCouponId: applied?.id,
-        expectedPrice: total - discount,
+        usedPoints,
+        expectedPrice: payment,
       });
       router.push(`/orders/${created.id}`);
     });
@@ -238,6 +246,32 @@ export function CartView() {
             ))}
           </select>
         </label>
+        <div>
+          <label htmlFor="points">적립금</label>
+          <div className="flex gap-2">
+            <input
+              id="points"
+              inputMode="numeric"
+              value={usedPoints || ""}
+              onChange={(event) => setPointInput(event.target.value.replace(/\D/g, ""))}
+              disabled={maxPoints === 0}
+              placeholder="0"
+              aria-describedby="points-balance"
+              className="field min-w-0 flex-1"
+            />
+            <button
+              type="button"
+              disabled={maxPoints === 0}
+              onClick={() => setPointInput(String(maxPoints))}
+              className="mt-1.5 h-12 shrink-0 cursor-pointer border border-ink px-4 disabled:cursor-not-allowed disabled:border-line disabled:text-muted"
+            >
+              모두 사용
+            </button>
+          </div>
+          <p id="points-balance" className="mt-1.5 text-sm text-muted">
+            쓸 수 있는 적립금 {won(balance)}
+          </p>
+        </div>
         <dl className="grid grid-cols-[1fr_auto] items-baseline gap-y-2 border-t border-line pt-5">
           <dt>상품 금액 ({chosen.length}종)</dt>
           <dd className="text-right">{won(total)}</dd>
@@ -247,9 +281,20 @@ export function CartView() {
               <dd className="text-right text-cobalt">−{won(discount)}</dd>
             </>
           )}
+          {usedPoints > 0 && (
+            <>
+              <dt>적립금 사용</dt>
+              <dd className="text-right text-cobalt">−{won(usedPoints)}</dd>
+            </>
+          )}
           <dt>결제 금액</dt>
-          <dd className="text-right text-2xl font-semibold">{won(total - discount)}</dd>
+          <dd className="text-right text-2xl font-semibold">{won(payment)}</dd>
         </dl>
+        {points && (
+          <p className="text-sm text-muted">
+            배송이 끝나면 {won(Math.floor((payment * points.rewardPercent) / 100))}이 적립됩니다.
+          </p>
+        )}
         {(error || loadError) && (
           <p role="alert" className="text-alert">
             {error || loadError}

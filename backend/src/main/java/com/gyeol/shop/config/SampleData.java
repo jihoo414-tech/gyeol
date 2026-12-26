@@ -22,7 +22,7 @@ public class SampleData implements ApplicationRunner {
     private final ProductRepository productRepository;
     private final CouponRepository couponRepository;
 
-    private record Row(int brand, String name, Category category, int price, int discount, String color, int sales) {
+    private record Row(int brand, String name, SubCategory subCategory, int price, int discount, String color, int sales) {
     }
 
     @Override
@@ -51,35 +51,35 @@ public class SampleData implements ApplicationRunner {
         List<Brand> brands = brandRepository.saveAll(List.of(
                 new Brand("소금창고"), new Brand("오후네시"), new Brand("모래와 실"), new Brand("북쪽마당")));
         List<Row> rows = List.of(
-                new Row(0, "워시드 코튼 티셔츠", Category.TOP, 39000, 20, "#D9D2C3", 412),
-                new Row(1, "브이넥 라이트 니트", Category.TOP, 68000, 0, "#7C8B6F", 268),
-                new Row(2, "헤비 저지 스웨트셔츠", Category.TOP, 72000, 15, "#33415C", 531),
-                new Row(3, "물결 조직 풀오버", Category.TOP, 89000, 30, "#B5573A", 187),
-                new Row(0, "캔버스 워크 재킷", Category.OUTER, 158000, 25, "#8A6B45", 344),
-                new Row(1, "소프트 울 하프 코트", Category.OUTER, 289000, 10, "#4A4A48", 129),
-                new Row(3, "경량 패딩 재킷", Category.OUTER, 198000, 35, "#5C7285", 602),
-                new Row(2, "코듀로이 셔츠 재킷", Category.OUTER, 129000, 0, "#6B3E36", 211),
-                new Row(2, "와이드 턱 팬츠", Category.PANTS, 79000, 20, "#3B3A36", 478),
-                new Row(0, "생지 스트레이트 데님", Category.PANTS, 98000, 10, "#2F4468", 389),
-                new Row(1, "이지 밴딩 팬츠", Category.PANTS, 59000, 0, "#A89F8D", 295),
-                new Row(3, "퍼티그 카고 팬츠", Category.PANTS, 86000, 15, "#5D6346", 240),
-                new Row(2, "스웨이드 로우 스니커즈", Category.SHOES, 119000, 20, "#9A7B5F", 456),
-                new Row(3, "트레일 하이킹 슈즈", Category.SHOES, 149000, 30, "#4F5B52", 321),
-                new Row(1, "라운드 토 더비", Category.SHOES, 178000, 0, "#2B2523", 98),
-                new Row(0, "데일리 캔버스 토트", Category.BAG, 45000, 10, "#E0D6BE", 517),
-                new Row(3, "롤탑 백팩", Category.BAG, 112000, 25, "#3E5C5A", 276),
-                new Row(1, "반달 숄더백", Category.BAG, 84000, 0, "#A4493D", 164));
+                new Row(0, "워시드 코튼 티셔츠", SubCategory.TSHIRT, 39000, 20, "#D9D2C3", 412),
+                new Row(1, "브이넥 라이트 니트", SubCategory.KNIT, 68000, 0, "#7C8B6F", 268),
+                new Row(2, "헤비 저지 스웨트셔츠", SubCategory.SWEATSHIRT, 72000, 15, "#33415C", 531),
+                new Row(3, "물결 조직 풀오버", SubCategory.KNIT, 89000, 30, "#B5573A", 187),
+                new Row(0, "캔버스 워크 재킷", SubCategory.JACKET, 158000, 25, "#8A6B45", 344),
+                new Row(1, "소프트 울 하프 코트", SubCategory.COAT, 289000, 10, "#4A4A48", 129),
+                new Row(3, "경량 패딩 재킷", SubCategory.PADDING, 198000, 35, "#5C7285", 602),
+                new Row(2, "코듀로이 셔츠 재킷", SubCategory.JACKET, 129000, 0, "#6B3E36", 211),
+                new Row(2, "와이드 턱 팬츠", SubCategory.SLACKS, 79000, 20, "#3B3A36", 478),
+                new Row(0, "생지 스트레이트 데님", SubCategory.DENIM, 98000, 10, "#2F4468", 389),
+                new Row(1, "이지 밴딩 팬츠", SubCategory.COTTON_PANTS, 59000, 0, "#A89F8D", 295),
+                new Row(3, "퍼티그 카고 팬츠", SubCategory.CARGO_PANTS, 86000, 15, "#5D6346", 240),
+                new Row(2, "스웨이드 로우 스니커즈", SubCategory.SNEAKERS, 119000, 20, "#9A7B5F", 456),
+                new Row(3, "트레일 하이킹 슈즈", SubCategory.OUTDOOR_SHOES, 149000, 30, "#4F5B52", 321),
+                new Row(1, "라운드 토 더비", SubCategory.DRESS_SHOES, 178000, 0, "#2B2523", 98),
+                new Row(0, "데일리 캔버스 토트", SubCategory.TOTE_BAG, 45000, 10, "#E0D6BE", 517),
+                new Row(3, "롤탑 백팩", SubCategory.BACKPACK, 112000, 25, "#3E5C5A", 276),
+                new Row(1, "반달 숄더백", SubCategory.SHOULDER_BAG, 84000, 0, "#A4493D", 164));
 
         Instant now = Instant.now();
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             Product product = Product.builder()
-                    .brand(brands.get(row.brand())).name(row.name()).category(row.category())
-                    .description(describe(row.category()))
+                    .brand(brands.get(row.brand())).name(row.name()).subCategory(row.subCategory())
+                    .description(describe(row.subCategory().getCategory()))
                     .listPrice(row.price()).discountRate(row.discount()).colorHex(row.color())
                     .salesCount(row.sales()).createdAt(now.minus((i * 7L) % 18, ChronoUnit.DAYS))
                     .build();
-            List<String> sizes = switch (row.category()) {
+            List<String> sizes = switch (row.subCategory().getCategory()) {
                 case TOP, OUTER -> List.of("S", "M", "L", "XL");
                 case PANTS -> List.of("28", "30", "32", "34");
                 case SHOES -> List.of("250", "260", "270", "280");
