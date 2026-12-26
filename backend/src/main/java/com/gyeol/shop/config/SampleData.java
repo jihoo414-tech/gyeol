@@ -1,6 +1,7 @@
 package com.gyeol.shop.config;
 
 import com.gyeol.shop.coupon.*;
+import com.gyeol.shop.grade.MemberGrade;
 import com.gyeol.shop.product.*;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -44,7 +45,13 @@ public class SampleData implements ApplicationRunner {
                 Coupon.builder().name("겨울옷 10% 할인").discountType(DiscountType.PERCENT).discountValue(10)
                         .minOrderPrice(100000).maxDiscountPrice(20000).totalQuantity(300).expiresAt(expiresAt).build(),
                 Coupon.builder().name("선착순 3명 30% 할인").discountType(DiscountType.PERCENT).discountValue(30)
-                        .minOrderPrice(0).maxDiscountPrice(50000).totalQuantity(3).expiresAt(expiresAt).build()));
+                        .minOrderPrice(0).maxDiscountPrice(50000).totalQuantity(3).expiresAt(expiresAt).build(),
+                Coupon.builder().name("실버 등급 7% 할인").discountType(DiscountType.PERCENT).discountValue(7)
+                        .minOrderPrice(50000).maxDiscountPrice(10000).totalQuantity(1000).expiresAt(expiresAt)
+                        .minGrade(MemberGrade.SILVER).build(),
+                Coupon.builder().name("골드 등급 15% 할인").discountType(DiscountType.PERCENT).discountValue(15)
+                        .minOrderPrice(50000).maxDiscountPrice(30000).totalQuantity(1000).expiresAt(expiresAt)
+                        .minGrade(MemberGrade.GOLD).build()));
     }
 
     private void addProducts() {

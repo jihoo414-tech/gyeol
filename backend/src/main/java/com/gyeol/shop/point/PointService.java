@@ -2,6 +2,7 @@ package com.gyeol.shop.point;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
+import com.gyeol.shop.grade.GradeService;
 import com.gyeol.shop.member.Member;
 import com.gyeol.shop.member.MemberRepository;
 import com.gyeol.shop.order.OrderRepository;
@@ -23,8 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class PointService {
 
-    /** 결제 금액에서 적립하는 비율(%) */
-    private static final int REWARD_PERCENT = 1;
     /** 리뷰 하나에 주는 적립금(원) */
     private static final long REVIEW_REWARD = 500;
     private static final int PAGE_SIZE = 20;
@@ -33,6 +32,7 @@ public class PointService {
     private final MemberRepository memberRepository;
     private final OrderRepository orderRepository;
     private final ReviewRepository reviewRepository;
+    private final GradeService gradeService;
 
     public record HistoryResponse(Long id, PointType type, long amount, Long orderId, Long productId, Instant createdAt) {
         static HistoryResponse from(PointHistory h) {
@@ -41,6 +41,7 @@ public class PointService {
         }
     }
 
+    /** rewardPercent는 지금 회원 등급의 적립률입니다. */
     public record PointResponse(long balance, int rewardPercent, long reviewReward, PageResponse<HistoryResponse> history) {
     }
 
@@ -52,13 +53,13 @@ public class PointService {
         long balance = memberRepository.findById(memberId).map(Member::getPointBalance)
                 .orElseThrow(PointService::memberNotFound);
         var pageable = PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
-        return new PointResponse(balance, REWARD_PERCENT, REVIEW_REWARD,
+        return new PointResponse(balance, gradeService.gradeOf(memberId).getPointRate(), REVIEW_REWARD,
                 PageResponse.from(historyRepository.findByMemberId(memberId, pageable).map(HistoryResponse::from)));
     }
 
-    /** 주문할 때 정해 두고 배송이 끝나면 쌓습니다. 원 아래는 버립니다. */
-    public long rewardFor(long paidPrice) {
-        return paidPrice * REWARD_PERCENT / 100;
+    /** 주문할 때의 등급으로 정해 두고 배송이 끝나면 쌓습니다. 원 아래는 버립니다. */
+    public long rewardFor(Long memberId, long paidPrice) {
+        return paidPrice * gradeService.gradeOf(memberId).getPointRate() / 100;
     }
 
     /** 0원이면 내역을 남기지 않습니다. */

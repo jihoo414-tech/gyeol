@@ -64,20 +64,23 @@ export function CouponList() {
         <p className="py-10 text-muted">지금 받을 수 있는 쿠폰이 없습니다.</p>
       ) : (
         <ul className="mt-8 border-t border-ink">
-          {available.map(({ coupon, soldOut, received }) => (
-            <li key={coupon.id} className="flex items-center gap-4 border-b border-line py-5">
-              <CouponInfo coupon={coupon} />
-              <button
-                type="button"
-                className="btn shrink-0"
-                aria-label={`${coupon.name} ${received ? "받음" : soldOut ? "소진" : "받기"}`}
-                disabled={busy || received || soldOut}
-                onClick={() => receive(coupon.id)}
-              >
-                {received ? "받음" : soldOut ? "소진" : "받기"}
-              </button>
-            </li>
-          ))}
+          {available.map(({ coupon, soldOut, received, locked }) => {
+            const label = received ? "받음" : soldOut ? "소진" : locked ? "등급 부족" : "받기";
+            return (
+              <li key={coupon.id} className="flex items-center gap-4 border-b border-line py-5">
+                <CouponInfo coupon={coupon} />
+                <button
+                  type="button"
+                  className="btn shrink-0"
+                  aria-label={`${coupon.name} ${label}`}
+                  disabled={busy || received || soldOut || locked}
+                  onClick={() => receive(coupon.id)}
+                >
+                  {label}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {mine.length > 0 && (

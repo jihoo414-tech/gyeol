@@ -100,7 +100,7 @@ public class OrderService {
         options.values().stream().map(ProductOption::getProduct).distinct().forEach(product ->
                 requireRelease(memberId, product, soldByProduct.get(product.getId()), order.getOrderedAt()));
         order.usePoints(usedPoints, member.getPointBalance());
-        order.setRewardPoints(pointService.rewardFor(order.getTotalPrice()));
+        order.setRewardPoints(pointService.rewardFor(memberId, order.getTotalPrice()));
         // 장바구니를 보는 사이 가격이 바뀌었다면 모르는 금액으로 결제하지 않게 막습니다.
         if (expectedPrice != null && expectedPrice != order.getTotalPrice()) {
             throw ApiException.conflict("상품 가격이 바뀌었습니다. 금액을 확인하고 다시 주문해 주세요.");

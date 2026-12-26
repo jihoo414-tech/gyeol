@@ -282,7 +282,10 @@ class PointTests {
 
     /** 상품을 사서 배송까지 끝내고 잔액을 돌려줍니다. */
     private long earn(LoginMember buyer, int price) {
-        deliver(order(buyer, product(price), 1, null, 0));
+        Long orderId = order(buyer, product(price), 1, null, 0);
+        deliver(orderId);
+        // 등급이 올라 적립률이 바뀌지 않도록 등급을 세는 기간보다 오래된 주문으로 만듭니다.
+        jdbc.update("update orders set delivered_at = delivered_at - interval 7 month where id = ?", orderId);
         return balance(buyer);
     }
 

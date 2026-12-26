@@ -223,6 +223,16 @@ export type ProductReviews = { averageRating: number | null; reviews: Page<Revie
 
 export type MyReview = { purchased: boolean; review: Review | null };
 
+export type MemberGrade = "BRONZE" | "SILVER" | "GOLD" | "PLATINUM";
+
+/** tiers는 낮은 등급부터 옵니다. */
+export type MyGrade = {
+  grade: MemberGrade;
+  purchasePrice: number;
+  periodMonths: number;
+  tiers: { grade: MemberGrade; label: string; minPurchasePrice: number; pointRate: number }[];
+};
+
 /** 볼 수 없는 비밀글이면 content와 answer가 null입니다. */
 export type Question = {
   id: number;
@@ -262,9 +272,12 @@ export type Coupon = {
   minOrderPrice: number;
   maxDiscountPrice: number | null;
   expiresAt: string;
+  /** BRONZE면 모든 회원이 받을 수 있습니다. */
+  minGrade: MemberGrade;
+  minGradeLabel: string;
 };
 
-export type AvailableCoupon = { coupon: Coupon; soldOut: boolean; received: boolean };
+export type AvailableCoupon = { coupon: Coupon; soldOut: boolean; received: boolean; locked: boolean };
 
 export type MyCoupon = { id: number; coupon: Coupon; used: boolean; expired: boolean };
 

@@ -40,7 +40,11 @@ export function PointList() {
       )}
       <p className="mt-4 text-sm text-muted">
         배송이 끝나면 결제 금액의 {data.rewardPercent}%가, 배송받은 상품에 리뷰를 쓰면 상품마다 한 번{" "}
-        {won(data.reviewReward)}이 쌓입니다.
+        {won(data.reviewReward)}이 쌓입니다. 구매 적립률은{" "}
+        <Link href="/grade" className={link}>
+          회원 등급
+        </Link>
+        에 따라 달라집니다.
       </p>
       {error && (
         <p role="alert" className="mt-4 text-alert">
