@@ -9,4 +9,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByMemberIdOrderByIdDesc(Long memberId);
 
     Optional<Order> findByIdAndMemberId(Long id, Long memberId);
+
+    boolean existsByMemberIdAndItemsProductId(Long memberId, Long productId);
 }

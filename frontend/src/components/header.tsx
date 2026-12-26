@@ -8,7 +8,7 @@ import { CATEGORIES } from "@/lib/types";
 import { useSession } from "./session";
 
 export function Header() {
-  const { member, cartCount, refresh } = useSession();
+  const { member, cartCount, wishedIds, refresh } = useSession();
   const router = useRouter();
 
   async function logout() {
@@ -29,6 +29,12 @@ export function Header() {
         <nav aria-label="상품 분류" className="order-last flex w-full gap-5 overflow-x-auto md:order-none md:w-auto">
           <Link href="/products" className="shrink-0 py-2 hover:text-cobalt">
             전체
+          </Link>
+          <Link href="/rankings" className="shrink-0 py-2 hover:text-cobalt">
+            랭킹
+          </Link>
+          <Link href="/coupons" className="shrink-0 py-2 hover:text-cobalt">
+            쿠폰
           </Link>
           {CATEGORIES.map((c) => (
             <Link key={c.value} href={`/products?category=${c.value}`} className="shrink-0 py-2 hover:text-cobalt">
@@ -51,6 +57,9 @@ export function Header() {
               로그인
             </Link>
           )}
+          <Link href="/wishes" className="py-2 hover:text-cobalt">
+            찜{wishedIds.size > 0 && ` ${wishedIds.size}`}
+          </Link>
           <Link href="/cart" className="py-2 font-semibold hover:text-cobalt">
             장바구니{cartCount > 0 && ` ${cartCount}`}
           </Link>

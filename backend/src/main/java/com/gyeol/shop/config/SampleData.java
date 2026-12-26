@@ -1,5 +1,6 @@
 package com.gyeol.shop.config;
 
+import com.gyeol.shop.coupon.*;
 import com.gyeol.shop.product.*;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -11,7 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 상품이 하나도 없을 때만 가상 브랜드의 샘플 상품을 넣습니다. */
+/** 상품이나 쿠폰이 하나도 없을 때만 샘플을 넣습니다. */
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty("app.seed.enabled")
@@ -19,6 +20,7 @@ public class SampleData implements ApplicationRunner {
 
     private final BrandRepository brandRepository;
     private final ProductRepository productRepository;
+    private final CouponRepository couponRepository;
 
     private record Row(int brand, String name, Category category, int price, int discount, String color, int sales) {
     }
@@ -26,9 +28,26 @@ public class SampleData implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (productRepository.count() > 0) {
-            return;
+        if (productRepository.count() == 0) {
+            addProducts();
         }
+        if (couponRepository.count() == 0) {
+            addCoupons();
+        }
+    }
+
+    private void addCoupons() {
+        Instant expiresAt = Instant.now().plus(30, ChronoUnit.DAYS);
+        couponRepository.saveAll(List.of(
+                Coupon.builder().name("첫 구매 5,000원 할인").discountType(DiscountType.FIXED).discountValue(5000)
+                        .minOrderPrice(30000).totalQuantity(1000).expiresAt(expiresAt).build(),
+                Coupon.builder().name("겨울옷 10% 할인").discountType(DiscountType.PERCENT).discountValue(10)
+                        .minOrderPrice(100000).maxDiscountPrice(20000).totalQuantity(300).expiresAt(expiresAt).build(),
+                Coupon.builder().name("선착순 3명 30% 할인").discountType(DiscountType.PERCENT).discountValue(30)
+                        .minOrderPrice(0).maxDiscountPrice(50000).totalQuantity(3).expiresAt(expiresAt).build()));
+    }
+
+    private void addProducts() {
         List<Brand> brands = brandRepository.saveAll(List.of(
                 new Brand("소금창고"), new Brand("오후네시"), new Brand("모래와 실"), new Brand("북쪽마당")));
         List<Row> rows = List.of(

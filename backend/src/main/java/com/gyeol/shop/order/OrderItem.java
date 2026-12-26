@@ -9,6 +9,7 @@ import lombok.*;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Table(indexes = @Index(name = "idx_order_item_product", columnList = "productId"))
 public class OrderItem {
 
     @Id

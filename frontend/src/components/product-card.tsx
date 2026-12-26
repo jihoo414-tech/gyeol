@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { won, type Product } from "@/lib/types";
 import { GarmentTile } from "./garment";
+import { WishButton } from "./wish-button";
 
 export function Price({ product, large = false }: { product: Product; large?: boolean }) {
   return (
@@ -17,11 +18,12 @@ export function Price({ product, large = false }: { product: Product; large?: bo
   );
 }
 
-export function ProductGrid({ products }: { products: Product[] }) {
+/** sold를 넘기면 순위와 기간 판매량을 함께 보여 줍니다. */
+export function ProductGrid({ products, sold }: { products: Product[]; sold?: number[] }) {
   return (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 lg:grid-cols-4">
-      {products.map((product) => (
-        <li key={product.id}>
+      {products.map((product, index) => (
+        <li key={product.id} className="relative">
           <Link href={`/products/${product.id}`} className="group block">
             <GarmentTile
               category={product.category}
@@ -29,10 +31,20 @@ export function ProductGrid({ products }: { products: Product[] }) {
               seed={product.id}
               className="aspect-[5/6]"
             />
+            {sold && (
+              <span className="absolute top-0 left-0 grid size-10 place-items-center bg-ink font-semibold text-white tabular-nums">
+                <span>
+                  {index + 1}
+                  <span className="sr-only">위</span>
+                </span>
+              </span>
+            )}
             <p className="mt-3 text-sm text-muted">{product.brand}</p>
             <p className="mb-1 underline-offset-4 group-hover:underline">{product.name}</p>
             <Price product={product} />
+            {sold && sold[index] > 0 && <p className="mt-1 text-sm text-muted">{sold[index]}개 판매</p>}
           </Link>
+          <WishButton product={product} className="absolute top-1 right-1" />
         </li>
       ))}
     </ul>

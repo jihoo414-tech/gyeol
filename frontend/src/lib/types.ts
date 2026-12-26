@@ -58,9 +58,49 @@ export type Order = {
   phone: string;
   address: string;
   totalPrice: number;
+  discountPrice: number;
+  couponName: string | null;
   orderedAt: string;
   items: Omit<CartLine, "id" | "stock">[];
 };
+
+export type Review = { id: number; rating: number; content: string; author: string; createdAt: string };
+
+export type ProductReviews = { averageRating: number | null; reviews: Page<Review> };
+
+export type MyReview = { purchased: boolean; review: Review | null };
+
+export type Coupon = {
+  id: number;
+  name: string;
+  discountType: "FIXED" | "PERCENT";
+  discountValue: number;
+  minOrderPrice: number;
+  maxDiscountPrice: number | null;
+  expiresAt: string;
+};
+
+export type AvailableCoupon = { coupon: Coupon; soldOut: boolean; received: boolean };
+
+export type MyCoupon = { id: number; coupon: Coupon; used: boolean; expired: boolean };
+
+/** 화면에 미리 보여 줄 할인 금액. 실제 금액은 주문할 때 서버(Coupon.discountFor)가 같은 규칙으로 정합니다. */
+export function couponDiscount(coupon: Coupon, orderPrice: number) {
+  if (orderPrice < coupon.minOrderPrice) return 0;
+  const discount =
+    coupon.discountType === "FIXED"
+      ? coupon.discountValue
+      : Math.floor(Math.floor((orderPrice * coupon.discountValue) / 100) / 10) * 10;
+  return Math.min(discount, coupon.maxDiscountPrice ?? Infinity, orderPrice);
+}
+
+export const PERIODS = [
+  { value: "DAILY", label: "1일" },
+  { value: "WEEKLY", label: "7일" },
+  { value: "MONTHLY", label: "30일" },
+] as const;
+
+export type RankingItem = { product: Product; sold: number };
 
 export const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 
