@@ -24,7 +24,11 @@ export type Product = {
   discountRate: number;
   salePrice: number;
   colorHex: string;
+  /** 대표 사진. 없으면 분류별 그림을 보여 줍니다. */
+  imageId: string | null;
 };
+
+export const imageSrc = (imageId: string) => `/api/images/${imageId}`;
 
 export type ProductOption = { id: number; size: string; stock: number };
 
@@ -32,6 +36,7 @@ export type ProductDetail = {
   product: Product;
   description: string;
   options: ProductOption[];
+  imageIds: string[];
 };
 
 export type Page<T> = { items: T[]; page: number; totalPages: number; totalItems: number };
@@ -45,6 +50,7 @@ export type CartLine = {
   name: string;
   category: Category;
   colorHex: string;
+  imageId: string | null;
   size: string;
   unitPrice: number;
   quantity: number;

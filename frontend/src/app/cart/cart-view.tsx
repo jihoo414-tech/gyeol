@@ -88,6 +88,8 @@ export function CartView() {
               category={line.category}
               color={line.colorHex}
               seed={line.productId}
+              imageId={line.imageId}
+              sizes="96px"
               className="h-28 w-24 shrink-0"
             />
             <div className="min-w-0 flex-1">
