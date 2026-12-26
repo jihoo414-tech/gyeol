@@ -6,11 +6,14 @@ import { catalogHref, readCatalog } from "@/lib/catalog";
 import { getBrand } from "@/lib/server-api";
 import { CATEGORIES } from "@/lib/types";
 
-export const metadata: Metadata = { title: "브랜드 상품" };
+export async function generateMetadata({ params }: PageProps<"/brands/[id]">): Promise<Metadata> {
+  const brand = await getBrand((await params).id);
+  return { title: brand?.name ?? "브랜드" };
+}
 
 export default async function BrandPage({ params, searchParams }: PageProps<"/brands/[id]">) {
   const { id } = await params;
-  const brand = /^\d{1,18}$/.test(id) ? await getBrand(id) : null;
+  const brand = await getBrand(id);
   if (!brand) notFound();
   const path = `/brands/${brand.id}`;
   // 브랜드는 주소로 정해지므로 검색 조건에 섞인 브랜드와 검색어는 쓰지 않습니다.

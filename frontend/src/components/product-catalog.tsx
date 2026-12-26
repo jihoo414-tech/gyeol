@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { catalogHref, catalogQuery, type Catalog } from "@/lib/catalog";
 import { getFilterOptions, getProducts } from "@/lib/server-api";
 import { SORTS, SUB_CATEGORIES } from "@/lib/types";
+import { PageLinks } from "./page-links";
 import { ProductGrid } from "./product-card";
 import { ProductFilter } from "./product-filter";
 
@@ -18,6 +20,11 @@ export async function ProductCatalog({ path, catalog, brandId }: { path: string;
     getProducts(catalogQuery(brandId ? { ...catalog, brands: [brandId] } : catalog, PAGE_SIZE)),
     getFilterOptions(scope),
   ]);
+
+  // 상품이 줄어 없어진 페이지로 들어오면 마지막 페이지로 보냅니다.
+  if (result.totalPages > 0 && catalog.page >= result.totalPages) {
+    redirect(catalogHref(path, catalog, { page: result.totalPages - 1 }));
+  }
 
   // 상품이 없어도 지금 고른 하위 분류는 남겨서 어디에 있는지 보이게 합니다.
   const subCategories = catalog.category
@@ -73,21 +80,7 @@ export async function ProductCatalog({ path, catalog, brandId }: { path: string;
           </Link>
         </div>
       )}
-      {result.totalPages > 1 && (
-        <nav aria-label="페이지" className="mt-14 flex justify-center gap-2">
-          {Array.from({ length: result.totalPages }, (_, i) => (
-            <Link
-              key={i}
-              href={catalogHref(path, catalog, { page: i })}
-              aria-label={`${i + 1}페이지`}
-              aria-current={i === catalog.page ? "page" : undefined}
-              className="grid size-11 place-items-center hover:text-cobalt aria-[current]:bg-ink aria-[current]:text-white"
-            >
-              {i + 1}
-            </Link>
-          ))}
-        </nav>
-      )}
+      <PageLinks page={catalog.page} totalPages={result.totalPages} href={(page) => catalogHref(path, catalog, { page })} />
     </>
   );
 }

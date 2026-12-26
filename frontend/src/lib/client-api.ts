@@ -7,6 +7,8 @@ export class ApiError extends Error {
   }
 }
 
+const LOGIN_EXPIRED = "로그인이 풀렸습니다. 다시 로그인해 주세요.";
+
 const csrfToken = () => document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1];
 
 export async function api<T = void>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -32,7 +34,9 @@ export async function api<T = void>(path: string, method = "GET", body?: unknown
   }
   const text = await response.text();
   if (!response.ok) {
-    let message = "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    // 로그인이 필요한 요청의 401에는 본문이 없습니다. 비밀번호가 틀린 401은 서버가 보낸 문구를 씁니다.
+    let message =
+      response.status === 401 ? LOGIN_EXPIRED : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
     try {
       message = JSON.parse(text).message ?? message;
     } catch {
@@ -46,7 +50,8 @@ export async function api<T = void>(path: string, method = "GET", body?: unknown
 export const errorMessage = (error: unknown) =>
   error instanceof ApiError ? error.message : "알 수 없는 문제가 생겼습니다. 다시 시도해 주세요.";
 
-export const needsLogin = (error: unknown) => error instanceof ApiError && error.status === 401;
+/** 로그인하지 않았거나 로그인이 풀려서 실패했는지. 로그인하다가 비밀번호가 틀린 것은 빼고 봅니다. */
+export const needsLogin = (error: unknown) => error instanceof ApiError && error.message === LOGIN_EXPIRED;
 
 /** 로그인하면 지금 보는 화면으로 돌아오는 로그인 주소. 브라우저에서만 부릅니다. */
 export const loginHref = () =>

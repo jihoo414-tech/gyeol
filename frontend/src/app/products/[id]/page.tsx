@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -14,9 +15,14 @@ import { Reviews } from "./reviews";
 import { Similar } from "./similar";
 import { ProductSnaps } from "./snaps";
 
+export async function generateMetadata({ params }: PageProps<"/products/[id]">): Promise<Metadata> {
+  const detail = await getProduct((await params).id);
+  return { title: detail?.product.name ?? "상품" };
+}
+
 export default async function ProductPage({ params }: PageProps<"/products/[id]">) {
   const { id } = await params;
-  const detail = /^\d{1,18}$/.test(id) ? await getProduct(id) : null;
+  const detail = await getProduct(id);
   if (!detail) notFound();
   const { product, description, options, imageIds } = detail;
   const category = CATEGORIES.find((c) => c.value === product.category);
