@@ -131,7 +131,14 @@ export type Order = {
   items: OrderItem[];
 };
 
-export type Review = { id: number; rating: number; content: string; author: string; createdAt: string };
+export type Review = {
+  id: number;
+  rating: number;
+  content: string;
+  author: string;
+  createdAt: string;
+  imageIds: string[];
+};
 
 export const REVIEW_SORTS = [
   { value: "NEWEST", label: "최신순" },
