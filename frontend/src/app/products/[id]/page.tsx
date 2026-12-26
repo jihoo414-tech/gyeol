@@ -36,7 +36,11 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
         >
           {category?.label}
         </Link>
-        <p className="mt-6">{product.brand}</p>
+        <p className="mt-6">
+          <Link href={`/brands/${product.brandId}`} className="underline-offset-4 hover:text-cobalt hover:underline">
+            {product.brand}
+          </Link>
+        </p>
         <h1 className="mt-1 mb-4 font-display text-3xl font-bold md:text-4xl">{product.name}</h1>
         <div className="flex items-center justify-between gap-4">
           <Price product={product} large />
