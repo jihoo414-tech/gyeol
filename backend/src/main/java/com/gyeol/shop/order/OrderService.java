@@ -7,6 +7,8 @@ import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.coupon.MemberCouponRepository;
 import com.gyeol.shop.member.MemberRepository;
 import com.gyeol.shop.product.Category;
+import com.gyeol.shop.product.LimitedRelease;
+import com.gyeol.shop.product.Product;
 import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
@@ -73,11 +75,14 @@ public class OrderService {
         Order order = new Order(memberRepository.getReferenceById(memberId),
                 receiverName.strip(), phone.strip(), address.strip());
         var soldByProduct = new TreeMap<Long, Integer>();
+        options.forEach((id, option) -> soldByProduct.merge(option.getProduct().getId(), quantities.get(id), Integer::sum));
+        // 사이즈가 다르면 재고 행도 달라서, 같은 회원의 동시 주문이 제한을 넘지 않게 상품 행까지 잠급니다.
+        productRepository.findAllForUpdate(soldByProduct.keySet()).forEach(product ->
+                requireRelease(memberId, product, soldByProduct.get(product.getId()), order.getOrderedAt()));
         options.forEach((id, option) -> {
             int quantity = quantities.get(id);
             option.decreaseStock(quantity);
             order.addItem(option, quantity);
-            soldByProduct.merge(option.getProduct().getId(), quantity, Integer::sum);
         });
         if (memberCouponId != null) {
             order.applyCoupon(memberCouponRepository.findForUpdate(memberCouponId, memberId)
@@ -91,6 +96,21 @@ public class OrderService {
         cartItemRepository.deleteAll(cartItems);
         soldByProduct.forEach(productRepository::changeSalesCount);
         return order.getId();
+    }
+
+    private void requireRelease(Long memberId, Product product, int quantity, Instant orderedAt) {
+        LimitedRelease release = product.getRelease();
+        if (release == null) {
+            return;
+        }
+        if (!release.isOpenedAt(orderedAt)) {
+            throw ApiException.conflict("아직 판매를 시작하지 않은 상품입니다: " + product.getName());
+        }
+        long bought = orderRepository.countBought(memberId, product.getId(), release.opensAt());
+        if (bought + quantity > release.limitPerMember()) {
+            throw ApiException.conflict("한 사람당 %d개까지 살 수 있는 상품입니다: %s. 이미 산 수량: %d개"
+                    .formatted(release.limitPerMember(), product.getName(), bought));
+        }
     }
 
     /** 재고, 쿠폰, 판매량을 한 트랜잭션에서 되돌립니다. 잠그는 순서는 주문할 때와 같습니다. */

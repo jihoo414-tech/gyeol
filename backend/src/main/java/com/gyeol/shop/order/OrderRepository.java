@@ -1,6 +1,7 @@
 package com.gyeol.shop.order;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -16,6 +17,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByIdAndMemberId(Long id, Long memberId);
 
     boolean existsByMemberIdAndStatusNotAndItemsProductId(Long memberId, OrderStatus status, Long productId);
+
+    /** since부터 산 수량. 취소한 주문과 반품이 완료된 수량은 뺍니다. */
+    @Query("""
+            select coalesce(sum(i.quantity - i.returnedQuantity), 0) from OrderItem i
+            where i.order.member.id = :memberId and i.productId = :productId
+              and i.order.status <> OrderStatus.CANCELED and i.order.orderedAt >= :since
+            """)
+    long countBought(Long memberId, Long productId, Instant since);
 
     /** 취소를 두 번 누르거나 취소와 배송 시작이 겹쳐도 하나만 되도록 주문 행을 잠급니다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

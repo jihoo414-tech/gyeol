@@ -7,6 +7,7 @@ import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -48,10 +49,22 @@ public class AdminProductController {
             @Max(value = MAX_STOCK, message = "재고는 10만 개까지 입력할 수 있습니다.") int stock) {
     }
 
+    public record ReleaseRequest(
+            @NotNull(message = "발매 시각을 입력해 주세요.") Instant opensAt,
+            @NotNull(message = "1인당 구매 수량을 입력해 주세요.")
+            @Min(value = 1, message = "1인당 구매 수량은 1개 이상이어야 합니다.")
+            @Max(value = 99, message = "1인당 구매 수량은 99개까지 정할 수 있습니다.") Integer limitPerMember) {
+        LimitedRelease toRelease() {
+            return new LimitedRelease(opensAt, limitPerMember);
+        }
+    }
+
+    /** release를 보내지 않으면 일반 상품입니다. */
     public record CreateRequest(
             @NotNull(message = "상품 정보를 입력해 주세요.") @Valid ProductInfo product,
             @NotEmpty(message = "사이즈를 하나 이상 입력해 주세요.")
-            @Size(max = 30, message = "사이즈는 30개까지 넣을 수 있습니다.") List<@NotNull @Valid OptionRequest> options) {
+            @Size(max = 30, message = "사이즈는 30개까지 넣을 수 있습니다.") List<@NotNull @Valid OptionRequest> options,
+            @Valid ReleaseRequest release) {
     }
 
     public record OnSaleRequest(@NotNull(message = "판매 상태를 선택해 주세요.") Boolean onSale) {
@@ -83,7 +96,8 @@ public class AdminProductController {
     @ResponseStatus(HttpStatus.CREATED)
     public ProductCreated create(@Valid @RequestBody CreateRequest request) {
         return new ProductCreated(productService.create(request.product().toForm(), request.options().stream()
-                .map(o -> new NewOption(o.size(), o.stock())).toList()));
+                .map(o -> new NewOption(o.size(), o.stock())).toList(),
+                request.release() == null ? null : request.release().toRelease()));
     }
 
     @PutMapping("/products/{id}")
@@ -96,6 +110,18 @@ public class AdminProductController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeOnSale(@PathVariable Long id, @Valid @RequestBody OnSaleRequest request) {
         productService.changeOnSale(id, request.onSale());
+    }
+
+    @PutMapping("/products/{id}/release")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeRelease(@PathVariable Long id, @Valid @RequestBody ReleaseRequest request) {
+        productService.changeRelease(id, request.toRelease());
+    }
+
+    @DeleteMapping("/products/{id}/release")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeRelease(@PathVariable Long id) {
+        productService.changeRelease(id, null);
     }
 
     @PostMapping("/products/{id}/options")

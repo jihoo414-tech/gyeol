@@ -58,6 +58,10 @@ public class Product {
     @Column(nullable = false)
     private boolean onSale = true;
 
+    /** 한정 발매가 아니면 null입니다. */
+    @Setter
+    private LimitedRelease release;
+
     /** 저장하지 않고 조회할 때 셉니다. 리뷰를 쓰거나 지워도 따로 맞출 필요가 없습니다. */
     @Formula("(select count(*) from review r where r.product_id = id)")
     private long reviewCount;
