@@ -2,12 +2,12 @@ package com.gyeol.shop.order;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
-import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.product.StockService;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -26,6 +26,7 @@ public class ReturnService {
     private final OrderRepository orderRepository;
     private final ProductOptionRepository optionRepository;
     private final ProductRepository productRepository;
+    private final StockService stockService;
 
     public record ReturnResponse(Long id, ReturnStatus status, int quantity, ReturnReason reason, String detail,
                                  String exchangeSize, long refundPrice, String rejectReason, Instant requestedAt,
@@ -55,7 +56,10 @@ public class ReturnService {
         String text = detail == null || detail.isBlank() ? null : detail.strip();
         OrderReturn orderReturn = order.requestReturn(orderItemId, quantity, reason, text, exchangeSize);
         if (orderReturn.isExchange()) {
-            findOptionForUpdate(orderReturn.getOrderItem(), exchangeSize)
+            optionRepository.findIdByProductAndSize(orderReturn.getOrderItem().getProductId(), exchangeSize)
+                    .flatMap(id -> optionRepository.findAllForUpdate(List.of(id)).stream().findFirst())
+                    // DB는 대소문자를 가리지 않고 찾으므로 정확히 같은 사이즈인지 확인합니다.
+                    .filter(option -> option.getSize().equals(exchangeSize))
                     .orElseThrow(() -> ApiException.notFound("바꿀 사이즈를 찾을 수 없습니다."))
                     .decreaseStock(quantity);
         }
@@ -101,14 +105,8 @@ public class ReturnService {
 
     /** 주문 뒤에 없어진 옵션은 되돌릴 재고가 없으므로 넘어갑니다. */
     private void restock(OrderItem item, String size, int quantity) {
-        findOptionForUpdate(item, size).ifPresent(option -> option.increaseStock(quantity));
-    }
-
-    private Optional<ProductOption> findOptionForUpdate(OrderItem item, String size) {
-        return optionRepository.findIdByProductAndSize(item.getProductId(), size)
-                .flatMap(id -> optionRepository.findAllForUpdate(List.of(id)).stream().findFirst())
-                // DB는 대소문자를 가리지 않고 찾으므로 정확히 같은 사이즈인지 확인합니다.
-                .filter(option -> option.getSize().equals(size));
+        optionRepository.findIdByProductAndSize(item.getProductId(), size)
+                .ifPresent(id -> stockService.restore(Map.of(id, quantity)));
     }
 
     /** 주문을 잠근 다음에 신청을 읽어야 먼저 끝난 처리 결과가 보입니다. */

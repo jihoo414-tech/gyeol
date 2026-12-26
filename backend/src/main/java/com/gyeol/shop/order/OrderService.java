@@ -10,6 +10,7 @@ import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.product.StockService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -33,12 +34,13 @@ public class OrderService {
     private final CartItemRepository cartItemRepository;
     private final ProductOptionRepository optionRepository;
     private final ProductRepository productRepository;
+    private final StockService stockService;
     private final MemberRepository memberRepository;
     private final MemberCouponRepository memberCouponRepository;
 
     /** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. */
     public record OrderLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
-                            String size, int unitPrice, int quantity, int returnableQuantity,
+                            String imageId, String size, int unitPrice, int quantity, int returnableQuantity,
                             List<ReturnService.ReturnResponse> returns) {
     }
 
@@ -49,7 +51,7 @@ public class OrderService {
             return new OrderResponse(o.getId(), o.getStatus(), o.getReceiverName(), o.getPhone(), o.getAddress(),
                     o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getOrderedAt(), o.getReturnableUntil(), o.getItems().stream()
                     .map(i -> new OrderLine(i.getId(), i.getProductId(), i.getBrandName(), i.getProductName(), i.getCategory(),
-                            i.getColorHex(), i.getSize(), i.getUnitPrice(), i.getQuantity(),
+                            i.getColorHex(), i.getImageId(), i.getSize(), i.getUnitPrice(), i.getQuantity(),
                             o.isReturnable() ? i.getUnreturnedQuantity() : 0,
                             i.getReturns().stream().map(ReturnService.ReturnResponse::from).toList()))
                     .toList());
@@ -107,8 +109,7 @@ public class OrderService {
                     .ifPresent(id -> quantities.put(id, item.getQuantity()));
             soldByProduct.merge(item.getProductId(), item.getQuantity(), Integer::sum);
         }
-        optionRepository.findAllForUpdate(quantities.keySet())
-                .forEach(option -> option.increaseStock(quantities.get(option.getId())));
+        stockService.restore(quantities);
         soldByProduct.forEach((id, quantity) -> productRepository.changeSalesCount(id, -quantity));
     }
 

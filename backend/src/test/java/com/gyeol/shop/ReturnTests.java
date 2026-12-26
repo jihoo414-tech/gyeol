@@ -24,8 +24,8 @@ import com.gyeol.shop.order.ReturnStatus;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
-import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.product.SubCategory;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -347,7 +347,7 @@ class ReturnTests {
     }
 
     private Long product(int price, int stock) {
-        return productService.create(new ProductForm("소금창고", "반품-" + UUID.randomUUID(), Category.TOP, "설명",
+        return productService.create(new ProductForm("소금창고", "반품-" + UUID.randomUUID(), SubCategory.TSHIRT, "설명",
                 price, 0, "#000000"), List.of(new NewOption("M", stock)));
     }
 

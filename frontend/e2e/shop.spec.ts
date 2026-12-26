@@ -84,6 +84,35 @@ test("구매한 상품에 리뷰를 쓰고 고치고 지운다", async ({ page }
   await expect(reviews.getByRole("heading", { name: "리뷰 쓰기" })).toBeVisible();
 });
 
+test("리뷰에 사진을 올리고 수정하면서 지운다", async ({ page }) => {
+  const name = "반달 숄더백";
+  await signUp(page);
+  await addToCart(page, name);
+  await placeOrder(page);
+  await page.getByRole("link", { name: `${name} 리뷰 쓰기` }).click();
+  const reviews = page.getByRole("region", { name: /^리뷰/ });
+  const mine = reviews.getByRole("listitem").filter({ hasText: "사진 리뷰예요." }).first();
+  const png = { name: "a.png", mimeType: "image/png", buffer: await page.screenshot() };
+
+  await reviews.getByText("5점", { exact: true }).click();
+  await reviews.getByLabel("내용").fill("사진 리뷰예요.");
+  await reviews.getByLabel(/^사진 추가/).setInputFiles({ name: "memo.txt", mimeType: "text/plain", buffer: Buffer.from("글") });
+  await reviews.getByRole("button", { name: "등록하기" }).click();
+  await expect(reviews.getByRole("alert")).toContainText("memo.txt 파일을 사진으로 열 수 없습니다.");
+  await reviews.getByLabel(/^사진 추가/).setInputFiles([png, { ...png, name: "b.png" }]);
+  await reviews.getByRole("button", { name: "등록하기" }).click();
+  await expect(mine.getByRole("img", { name: /^리뷰 사진/ })).toHaveCount(2);
+  // 주소만 있고 깨진 사진이 아닌지 실제로 그려진 크기로 확인합니다.
+  await expect
+    .poll(() => mine.getByRole("img", { name: "리뷰 사진 1" }).evaluate((e: HTMLImageElement) => e.naturalWidth))
+    .toBeGreaterThan(0);
+
+  await reviews.getByRole("button", { name: "수정", exact: true }).click();
+  await reviews.getByRole("checkbox", { name: "사진 1 삭제" }).check();
+  await reviews.getByRole("button", { name: "수정하기" }).click();
+  await expect(mine.getByRole("img", { name: /^리뷰 사진/ })).toHaveCount(1);
+});
+
 test("상품 카드에 별점이 나오고 리뷰를 별점순으로 본다", async ({ page, browser }) => {
   const name = "롤탑 백팩";
   // 다른 테스트가 리뷰를 쓰지 않는 상품에 두 회원이 서로 다른 별점을 남깁니다.

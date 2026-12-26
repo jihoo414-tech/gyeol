@@ -28,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -35,6 +36,8 @@ import org.springframework.test.web.servlet.ResultActions;
 @SpringBootTest
 @AutoConfigureMockMvc
 class ReviewWishTests {
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1, 2, 3};
 
     @Autowired MockMvc mvc;
     @Autowired MemberService memberService;
@@ -162,6 +165,56 @@ class ReviewWishTests {
     }
 
     @Test
+    void 리뷰를_쓴_사람만_사진을_올리고_지운다() throws Exception {
+        Product product = product();
+        LoginMember author = member("테스터");
+        buy(author, product);
+        Long id = reviewService.write(author.getId(), product.getId(), 5, "좋아요");
+        String url = "/api/reviews/" + id + "/images";
+
+        mvc.perform(multipart(url).file(photo(PNG)).with(csrf())).andExpect(status().isUnauthorized());
+        mvc.perform(multipart(url).file(photo(PNG)).with(user(member("테스터"))).with(csrf()))
+                .andExpect(status().isNotFound());
+        mvc.perform(multipart(url).file(photo("사진 아님".getBytes())).with(user(author)).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(multipart(url).file(photo(PNG)).with(user(author)).with(csrf())).andExpect(status().isCreated());
+        String second = reviewService.addImage(author.getId(), id, photo(PNG));
+
+        // 리뷰를 고쳐도 사진은 그대로 있고, 로그인하지 않아도 보입니다.
+        reviewService.edit(author.getId(), id, 4, "괜찮아요");
+        mvc.perform(get("/api/products/" + product.getId() + "/reviews"))
+                .andExpect(jsonPath("$.reviews.items[0].imageIds.length()").value(2))
+                .andExpect(jsonPath("$.reviews.items[0].imageIds[1]").value(second));
+        mvc.perform(get("/api/images/" + second)).andExpect(status().isOk());
+
+        mvc.perform(delete(url + "/" + second).with(user(member("테스터"))).with(csrf()))
+                .andExpect(status().isNotFound());
+        for (int expected : new int[] {204, 404}) {
+            mvc.perform(delete(url + "/" + second).with(user(author)).with(csrf()))
+                    .andExpect(status().is(expected));
+        }
+        mvc.perform(get("/api/images/" + second)).andExpect(status().isNotFound());
+
+        // 리뷰를 지우면 남은 사진 파일도 지웁니다.
+        String first = reviewService.mine(author.getId(), product.getId()).review().imageIds().getFirst();
+        reviewService.delete(author.getId(), id);
+        mvc.perform(get("/api/images/" + first)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 사진을_동시에_올려도_다섯_장을_넘지_않는다() throws Exception {
+        Product product = product();
+        LoginMember author = member("테스터");
+        buy(author, product);
+        Long id = reviewService.write(author.getId(), product.getId(), 5, "좋아요");
+        for (int i = 0; i < 3; i++) {
+            reviewService.addImage(author.getId(), id, photo(PNG));
+        }
+        assertThat(successes(() -> reviewService.addImage(author.getId(), id, photo(PNG)))).isEqualTo(2);
+        assertThat(reviewService.mine(author.getId(), product.getId()).review().imageIds()).hasSize(5);
+    }
+
+    @Test
     void 찜은_여러_번_눌러도_하나이고_회원마다_따로_보인다() throws Exception {
         LoginMember member = member("테스터");
         Product first = product();
@@ -214,6 +267,10 @@ class ReviewWishTests {
         }
     }
 
+    private static MockMultipartFile photo(byte[] content) {
+        return new MockMultipartFile("file", "photo.png", "image/png", content);
+    }
+
     private static ResultActions expectRatings(ResultActions result, Integer... ratings) throws Exception {
         return result.andExpect(status().isOk())
                 .andExpect(jsonPath("$.reviews.items[*].rating").value(contains(ratings)));
@@ -238,7 +295,7 @@ class ReviewWishTests {
 
     private Product product() {
         Brand brand = brandRepository.save(new Brand("테스트-" + UUID.randomUUID().toString().substring(0, 8)));
-        Product product = Product.builder().brand(brand).name("테스트 상품").category(Category.TOP)
+        Product product = Product.builder().brand(brand).name("테스트 상품").subCategory(SubCategory.TSHIRT)
                 .description("테스트").listPrice(10000).discountRate(10).colorHex("#000000")
                 .createdAt(Instant.now()).build();
         product.addOption("M", 10);
