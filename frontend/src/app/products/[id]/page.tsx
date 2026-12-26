@@ -2,9 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GarmentTile } from "@/components/garment";
 import { Price } from "@/components/product-card";
+import { WishButton } from "@/components/wish-button";
 import { getProduct } from "@/lib/server-api";
 import { CATEGORIES } from "@/lib/types";
 import { BuyBox } from "./buy-box";
+import { Reviews } from "./reviews";
 
 export default async function ProductPage({ params }: PageProps<"/products/[id]">) {
   const { id } = await params;
@@ -30,10 +32,14 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
         </Link>
         <p className="mt-6">{product.brand}</p>
         <h1 className="mt-1 mb-4 font-display text-3xl font-bold md:text-4xl">{product.name}</h1>
-        <Price product={product} large />
+        <div className="flex items-center justify-between gap-4">
+          <Price product={product} large />
+          <WishButton product={product} />
+        </div>
         <p className="mt-6 max-w-prose leading-relaxed">{description}</p>
         <BuyBox productId={product.id} options={options} />
       </div>
+      <Reviews productId={product.id} />
     </article>
   );
 }

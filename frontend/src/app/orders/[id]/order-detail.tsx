@@ -29,6 +29,13 @@ export function OrderDetail({ id }: { id: string }) {
               <p className="text-sm text-muted">
                 사이즈 {item.size}, {item.quantity}개
               </p>
+              <Link
+                href={`/products/${item.productId}#reviews`}
+                aria-label={`${item.name} 리뷰 쓰기`}
+                className="inline-block py-2 text-sm underline underline-offset-4 hover:text-cobalt"
+              >
+                리뷰 쓰기
+              </Link>
             </div>
             <p className="font-semibold">{won(item.unitPrice * item.quantity)}</p>
           </li>

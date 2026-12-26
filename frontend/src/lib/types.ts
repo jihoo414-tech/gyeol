@@ -62,6 +62,12 @@ export type Order = {
   items: Omit<CartLine, "id" | "stock">[];
 };
 
+export type Review = { id: number; rating: number; content: string; author: string; createdAt: string };
+
+export type ProductReviews = { averageRating: number | null; reviews: Page<Review> };
+
+export type MyReview = { purchased: boolean; review: Review | null };
+
 export const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 
 export const orderDate = (iso: string) =>

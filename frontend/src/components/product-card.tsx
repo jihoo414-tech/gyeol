@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { won, type Product } from "@/lib/types";
 import { GarmentTile } from "./garment";
+import { WishButton } from "./wish-button";
 
 export function Price({ product, large = false }: { product: Product; large?: boolean }) {
   return (
@@ -21,7 +22,7 @@ export function ProductGrid({ products }: { products: Product[] }) {
   return (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 lg:grid-cols-4">
       {products.map((product) => (
-        <li key={product.id}>
+        <li key={product.id} className="relative">
           <Link href={`/products/${product.id}`} className="group block">
             <GarmentTile
               category={product.category}
@@ -33,6 +34,7 @@ export function ProductGrid({ products }: { products: Product[] }) {
             <p className="mb-1 underline-offset-4 group-hover:underline">{product.name}</p>
             <Price product={product} />
           </Link>
+          <WishButton product={product} className="absolute top-1 right-1" />
         </li>
       ))}
     </ul>
