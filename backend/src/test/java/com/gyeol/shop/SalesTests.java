@@ -112,6 +112,34 @@ class SalesTests {
     }
 
     @Test
+    void 취소와_반품은_주문한_날에만_반영한다() {
+        Long product = product(10000, 50);
+        Long returned = order(product, 2, null, "2020-09-01T03:00:00Z");
+        deliver(returned);
+        returnService.complete(requestReturn(returned));
+        orderService.cancel(buyer.getId(), order(product, 3, null, "2020-09-02T03:00:00Z"));
+        order(product, 1, null, "2020-09-02T03:00:00Z");
+
+        var daily = salesService.report(LocalDate.of(2020, 9, 1), LocalDate.of(2020, 9, 2)).daily();
+        assertThat(daily).containsExactly(new SalesService.DailySales(LocalDate.of(2020, 9, 1), 10000, 1),
+                new SalesService.DailySales(LocalDate.of(2020, 9, 2), 10000, 1));
+    }
+
+    @Test
+    void 팔린_수량이_같으면_금액이_큰_상품이_앞선다() {
+        LocalDate day = LocalDate.of(2020, 8, 1);
+        Long expensive = product(90000, 50);
+        Long older = product(10000, 50);
+        Long newer = product(10000, 50);
+        for (Long id : List.of(older, newer, expensive)) {
+            order(id, 1, null, "2020-08-01T03:00:00Z");
+        }
+
+        assertThat(salesService.report(day, day).topProducts())
+                .extracting(SalesService.ProductSales::productId).containsExactly(expensive, newer, older);
+    }
+
+    @Test
     void 많이_팔린_순서로_보여_주고_모두_반품한_상품은_뺀다() {
         LocalDate day = LocalDate.of(2020, 7, 1);
         Long few = product(90000, 50);

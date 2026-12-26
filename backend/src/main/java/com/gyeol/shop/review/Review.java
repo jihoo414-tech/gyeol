@@ -12,7 +12,8 @@ import lombok.*;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(uniqueConstraints = @UniqueConstraint(columnNames = {"product_id", "member_id"}))
+@Table(uniqueConstraints = @UniqueConstraint(columnNames = {"product_id", "member_id"}),
+        indexes = @Index(name = "idx_review_product_rating", columnList = "product_id, rating"))
 public class Review {
 
     @Id

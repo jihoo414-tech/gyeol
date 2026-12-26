@@ -15,6 +15,7 @@ import org.hibernate.annotations.Formula;
 @DynamicUpdate
 @Table(indexes = {
         @Index(name = "idx_product_category", columnList = "category"),
+        @Index(name = "idx_product_sales_count", columnList = "salesCount"),
         @Index(name = "idx_product_sub_category", columnList = "subCategory")})
 public class Product {
 
