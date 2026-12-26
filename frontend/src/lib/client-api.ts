@@ -1,0 +1,52 @@
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const csrfToken = () => document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1];
+
+export async function api<T = void>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (method !== "GET") {
+    // 아직 토큰 쿠키가 없으면 가벼운 GET 요청으로 먼저 받습니다.
+    if (!csrfToken()) await fetch("/api/auth/me");
+    headers["X-XSRF-TOKEN"] = decodeURIComponent(csrfToken() ?? "");
+  }
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+
+  let response: Response;
+  try {
+    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  }
+  const text = await response.text();
+  if (!response.ok) {
+    let message = "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    try {
+      message = JSON.parse(text).message ?? message;
+    } catch {
+      // 본문이 JSON이 아니면 기본 안내를 보여 줍니다.
+    }
+    throw new ApiError(response.status, message);
+  }
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export const errorMessage = (error: unknown) =>
+  error instanceof ApiError ? error.message : "알 수 없는 문제가 생겼습니다. 다시 시도해 주세요.";
+
+/** 로그인 후 돌아갈 주소. 다른 사이트로 보내는 값은 무시합니다. */
+export function nextPath() {
+  const next = new URLSearchParams(window.location.search).get("next") ?? "/";
+  try {
+    const url = new URL(next, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search : "/";
+  } catch {
+    return "/";
+  }
+}

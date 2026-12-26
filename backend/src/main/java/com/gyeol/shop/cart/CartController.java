@@ -1,0 +1,55 @@
+package com.gyeol.shop.cart;
+
+import com.gyeol.shop.member.LoginMember;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/cart")
+@RequiredArgsConstructor
+public class CartController {
+
+    private final CartService cartService;
+
+    public record AddRequest(
+            @NotNull(message = "옵션을 선택해 주세요.") Long optionId,
+            @Min(value = 1, message = "수량은 1개 이상이어야 합니다.")
+            @Max(value = 99, message = "한 번에 99개까지 담을 수 있습니다.") int quantity) {
+    }
+
+    public record QuantityRequest(
+            @Min(value = 1, message = "수량은 1개 이상이어야 합니다.")
+            @Max(value = 99, message = "수량은 99개까지 가능합니다.") int quantity) {
+    }
+
+    @GetMapping
+    public List<CartService.CartLine> list(@AuthenticationPrincipal LoginMember member) {
+        return cartService.list(member.getId());
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public void add(@AuthenticationPrincipal LoginMember member, @Valid @RequestBody AddRequest request) {
+        cartService.add(member.getId(), request.optionId(), request.quantity());
+    }
+
+    @PatchMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeQuantity(@AuthenticationPrincipal LoginMember member, @PathVariable Long id,
+                               @Valid @RequestBody QuantityRequest request) {
+        cartService.changeQuantity(member.getId(), id, request.quantity());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void remove(@AuthenticationPrincipal LoginMember member, @PathVariable Long id) {
+        cartService.remove(member.getId(), id);
+    }
+}
