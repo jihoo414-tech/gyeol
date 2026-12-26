@@ -54,6 +54,8 @@ export type CartLine = {
   stock: number;
 };
 
+export type Address = { id: number; receiverName: string; phone: string; address: string; isDefault: boolean };
+
 export const ORDER_STATUS = {
   PAID: "결제 완료",
   PREPARING: "배송 준비 중",
