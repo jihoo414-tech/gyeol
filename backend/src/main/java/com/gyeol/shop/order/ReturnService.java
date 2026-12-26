@@ -2,10 +2,12 @@ package com.gyeol.shop.order;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
+import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -13,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 반품을 바꾸는 작업은 모두 주문 행을 먼저 잠가서, 같은 주문의 신청과 처리가 겹치지 않게 합니다. */
+/** 반품과 교환을 바꾸는 작업은 모두 주문 행을 먼저 잠가서, 같은 주문의 신청과 처리가 겹치지 않게 합니다. */
 @Service
 @RequiredArgsConstructor
 public class ReturnService {
@@ -26,10 +28,11 @@ public class ReturnService {
     private final ProductRepository productRepository;
 
     public record ReturnResponse(Long id, ReturnStatus status, int quantity, ReturnReason reason, String detail,
-                                 long refundPrice, String rejectReason, Instant requestedAt, Instant processedAt) {
+                                 String exchangeSize, long refundPrice, String rejectReason, Instant requestedAt,
+                                 Instant processedAt) {
         static ReturnResponse from(OrderReturn r) {
             return new ReturnResponse(r.getId(), r.getStatus(), r.getQuantity(), r.getReason(), r.getDetail(),
-                    r.getRefundPrice(), r.getRejectReason(), r.getRequestedAt(), r.getProcessedAt());
+                    r.getExchangeSize(), r.getRefundPrice(), r.getRejectReason(), r.getRequestedAt(), r.getProcessedAt());
         }
     }
 
@@ -43,15 +46,26 @@ public class ReturnService {
         }
     }
 
+    /** 교환이면 보낼 사이즈의 재고를 신청할 때 잡아 둬서, 처리하는 사이 품절되지 않게 합니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Long request(Long memberId, Long orderId, Long orderItemId, int quantity, ReturnReason reason, String detail) {
+    public Long request(Long memberId, Long orderId, Long orderItemId, int quantity, ReturnReason reason, String detail,
+                        String exchangeSize) {
         Order order = orderRepository.findForUpdate(orderId, memberId)
                 .orElseThrow(() -> ApiException.notFound("주문을 찾을 수 없습니다."));
         String text = detail == null || detail.isBlank() ? null : detail.strip();
-        return returnRepository.save(order.requestReturn(orderItemId, quantity, reason, text)).getId();
+        OrderReturn orderReturn = order.requestReturn(orderItemId, quantity, reason, text, exchangeSize);
+        if (orderReturn.isExchange()) {
+            findOptionForUpdate(orderReturn.getOrderItem(), exchangeSize)
+                    .orElseThrow(() -> ApiException.notFound("바꿀 사이즈를 찾을 수 없습니다."))
+                    .decreaseStock(quantity);
+        }
+        return returnRepository.save(orderReturn).getId();
     }
 
-    /** 상품을 돌려받은 뒤 환불합니다. 결제가 모의라서 환불도 금액만 기록합니다. */
+    /**
+     * 상품을 돌려받은 뒤 환불하거나 새 사이즈를 보냅니다. 결제가 모의라서 환불도 금액만 기록합니다.
+     * 교환은 팔린 수량이 그대로이므로 판매량을 바꾸지 않습니다.
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void complete(Long returnId) {
         OrderReturn orderReturn = findForUpdate(returnId);
@@ -59,17 +73,21 @@ public class ReturnService {
 
         OrderItem item = orderReturn.getOrderItem();
         if (orderReturn.getReason().restocks()) {
-            // 주문 뒤에 없어진 옵션은 되돌릴 재고가 없으므로 넘어갑니다.
-            optionRepository.findIdByProductAndSize(item.getProductId(), item.getSize())
-                    .ifPresent(id -> optionRepository.findAllForUpdate(List.of(id))
-                            .forEach(option -> option.increaseStock(orderReturn.getQuantity())));
+            restock(item, item.getSize(), orderReturn.getQuantity());
         }
-        productRepository.changeSalesCount(item.getProductId(), -orderReturn.getQuantity());
+        if (!orderReturn.isExchange()) {
+            productRepository.changeSalesCount(item.getProductId(), -orderReturn.getQuantity());
+        }
     }
 
+    /** 교환을 거절하면 신청할 때 잡아 둔 재고를 풀어 줍니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reject(Long returnId, String rejectReason) {
-        findForUpdate(returnId).reject(rejectReason.strip());
+        OrderReturn orderReturn = findForUpdate(returnId);
+        orderReturn.reject(rejectReason.strip());
+        if (orderReturn.isExchange()) {
+            restock(orderReturn.getOrderItem(), orderReturn.getExchangeSize(), orderReturn.getQuantity());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -81,11 +99,23 @@ public class ReturnService {
         return PageResponse.from(returnRepository.findAllByStatus(status, pageable).map(AdminReturnResponse::from));
     }
 
-    /** 주문을 잠근 다음에 반품을 읽어야 먼저 끝난 처리 결과가 보입니다. */
+    /** 주문 뒤에 없어진 옵션은 되돌릴 재고가 없으므로 넘어갑니다. */
+    private void restock(OrderItem item, String size, int quantity) {
+        findOptionForUpdate(item, size).ifPresent(option -> option.increaseStock(quantity));
+    }
+
+    private Optional<ProductOption> findOptionForUpdate(OrderItem item, String size) {
+        return optionRepository.findIdByProductAndSize(item.getProductId(), size)
+                .flatMap(id -> optionRepository.findAllForUpdate(List.of(id)).stream().findFirst())
+                // DB는 대소문자를 가리지 않고 찾으므로 정확히 같은 사이즈인지 확인합니다.
+                .filter(option -> option.getSize().equals(size));
+    }
+
+    /** 주문을 잠근 다음에 신청을 읽어야 먼저 끝난 처리 결과가 보입니다. */
     private OrderReturn findForUpdate(Long returnId) {
         return returnRepository.findOrderId(returnId)
                 .flatMap(orderRepository::findForUpdate)
                 .flatMap(order -> returnRepository.findById(returnId))
-                .orElseThrow(() -> ApiException.notFound("반품을 찾을 수 없습니다."));
+                .orElseThrow(() -> ApiException.notFound("신청을 찾을 수 없습니다."));
     }
 }

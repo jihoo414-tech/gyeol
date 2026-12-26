@@ -73,9 +73,14 @@ public class OrderItem {
         return (long) unitPrice * quantity;
     }
 
-    /** 아직 반품을 신청하지 않은 수량. 거절된 반품은 다시 신청할 수 있으므로 빼지 않습니다. */
+    /** 아직 반품이나 교환을 신청하지 않은 수량. 거절된 신청은 다시 신청할 수 있으므로 빼지 않습니다. */
     int getUnreturnedQuantity() {
         return quantity - activeReturns().mapToInt(OrderReturn::getQuantity).sum();
+    }
+
+    /** 환불하지 않은 수량. 교환한 상품은 환불하지 않았으므로 여기에 들어갑니다. */
+    int getUnrefundedQuantity() {
+        return quantity - activeReturns().filter(r -> !r.isExchange()).mapToInt(OrderReturn::getQuantity).sum();
     }
 
     /** 신청했거나 완료한 반품의 환불 금액 */
@@ -83,8 +88,9 @@ public class OrderItem {
         return activeReturns().mapToLong(OrderReturn::getRefundPrice).sum();
     }
 
-    OrderReturn addReturn(int quantity, ReturnReason reason, String detail, long refundPrice) {
-        OrderReturn orderReturn = new OrderReturn(this, quantity, reason, detail, refundPrice);
+    OrderReturn addReturn(int quantity, ReturnReason reason, String detail, String exchangeSize,
+                          long refundPrice) {
+        OrderReturn orderReturn = new OrderReturn(this, quantity, reason, detail, exchangeSize, refundPrice);
         returns.add(orderReturn);
         return orderReturn;
     }

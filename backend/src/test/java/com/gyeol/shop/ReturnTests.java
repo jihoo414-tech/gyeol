@@ -205,6 +205,92 @@ class ReturnTests {
                 Integer.class, itemId)).isEqualTo(2);
     }
 
+    @Test
+    void 교환하면_새_사이즈는_신청할_때_빠지고_원래_사이즈는_완료할_때_돌아온다() throws Exception {
+        LoginMember admin = admin();
+        LoginMember buyer = member();
+        Long productId = twoSizes(5, 2);
+        Long orderId = order(buyer, null, productId, 2);
+        Long itemId = line(buyer, orderId).id();
+        String url = "/api/orders/" + orderId + "/returns";
+
+        mvc.perform(json(post(url), buyer, exchangeBody(itemId, 1, "L"))).andExpect(status().isConflict());
+        deliver(orderId);
+        mvc.perform(json(post(url), buyer, exchangeBody(itemId, 1, ""))).andExpect(status().isBadRequest());
+        mvc.perform(json(post(url), buyer, exchangeBody(itemId, 1, "M"))).andExpect(status().isConflict());
+        mvc.perform(json(post(url), buyer, exchangeBody(itemId, 1, "XL"))).andExpect(status().isNotFound());
+        mvc.perform(json(post(url), buyer, exchangeBody(itemId, 3, "L"))).andExpect(status().isConflict());
+        assertThat(stocks(productId)).containsExactly(3, 2);
+        mvc.perform(json(post(url), buyer, exchangeBody(itemId, 1, "L"))).andExpect(status().isCreated());
+        assertThat(stocks(productId)).containsExactly(3, 1);
+
+        var info = line(buyer, orderId).returns().getFirst();
+        assertThat(info.exchangeSize()).isEqualTo("L");
+        assertThat(info.refundPrice()).isZero();
+        assertThat(line(buyer, orderId).returnableQuantity()).isEqualTo(1);
+
+        mvc.perform(get("/api/admin/returns").param("status", "REQUESTED").with(user(admin)))
+                .andExpect(jsonPath("$.items[0].size").value("M"))
+                .andExpect(jsonPath("$.items[0].info.exchangeSize").value("L"));
+        mvc.perform(json(post("/api/admin/returns/" + info.id() + "/complete"), admin, "{}"))
+                .andExpect(status().isNoContent());
+        assertThat(stocks(productId)).containsExactly(4, 1);
+        // 팔린 수량은 그대로입니다.
+        assertThat(productRepository.findById(productId).orElseThrow().getSalesCount()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select returned_quantity from order_item where id = ?",
+                Integer.class, itemId)).isZero();
+    }
+
+    @Test
+    void 교환을_거절하면_잡아_둔_재고를_풀고_불량_교환은_원래_재고로_돌리지_않는다() {
+        LoginMember buyer = member();
+        Long productId = twoSizes(5, 2);
+        Long orderId = order(buyer, null, productId, 1);
+        deliver(orderId);
+        Long itemId = line(buyer, orderId).id();
+
+        returnService.reject(exchange(buyer, orderId, itemId, ReturnReason.SIZE), "착용 흔적");
+        assertThat(stocks(productId)).containsExactly(4, 2);
+        assertThat(line(buyer, orderId).returnableQuantity()).isEqualTo(1);
+
+        returnService.complete(exchange(buyer, orderId, itemId, ReturnReason.DEFECT));
+        assertThat(stocks(productId)).containsExactly(4, 1);
+    }
+
+    @Test
+    void 교환한_상품의_금액은_남은_상품을_반품해도_환불하지_않는다() {
+        LoginMember buyer = member();
+        Coupon coupon = couponRepository.save(Coupon.builder().name("교환 쿠폰").discountType(DiscountType.FIXED)
+                .discountValue(1000).totalQuantity(1).expiresAt(Instant.now().plusSeconds(3600)).build());
+        Long orderId = order(buyer, couponService.issue(buyer.getId(), coupon.getId()), twoSizes(5, 2), 2);
+        deliver(orderId);
+        Long itemId = line(buyer, orderId).id();
+
+        exchange(buyer, orderId, itemId, ReturnReason.SIZE);
+        request(buyer, orderId, itemId, 1, ReturnReason.CHANGE_OF_MIND);
+
+        assertThat(line(buyer, orderId).returns()).extracting(ReturnService.ReturnResponse::refundPrice)
+                .containsExactly(0L, 9500L);
+        assertThat(line(buyer, orderId).returnableQuantity()).isZero();
+    }
+
+    @Test
+    void 마지막_재고로_동시에_교환해도_한_명만_신청된다() throws Exception {
+        Long productId = twoSizes(5, 1);
+        record Delivered(LoginMember buyer, Long orderId, Long itemId) {
+        }
+        var orders = IntStream.range(0, 3).mapToObj(i -> {
+            LoginMember buyer = member();
+            Long orderId = order(buyer, null, productId, 1);
+            deliver(orderId);
+            return new Delivered(buyer, orderId, line(buyer, orderId).id());
+        }).toList();
+
+        assertThat(together(3, i -> () -> exchange(orders.get(i).buyer(), orders.get(i).orderId(),
+                orders.get(i).itemId(), ReturnReason.SIZE))).isEqualTo(1);
+        assertThat(stocks(productId)).containsExactly(2, 0);
+    }
+
     /** 동시에 실행하고 성공한 수를 돌려줍니다. */
     private static int together(int count, IntFunction<Callable<?>> tasks) throws Exception {
         var start = new CyclicBarrier(count);
@@ -231,7 +317,17 @@ class ReturnTests {
     }
 
     private Long request(LoginMember buyer, Long orderId, Long itemId, int quantity, ReturnReason reason) {
-        return returnService.request(buyer.getId(), orderId, itemId, quantity, reason, null);
+        return returnService.request(buyer.getId(), orderId, itemId, quantity, reason, null, null);
+    }
+
+    private static String exchangeBody(Long itemId, int quantity, String size) {
+        return "{\"orderItemId\":%d,\"quantity\":%d,\"reason\":\"SIZE\",\"exchangeSize\":\"%s\"}"
+                .formatted(itemId, quantity, size);
+    }
+
+    /** 한 개를 L로 바꿉니다. */
+    private Long exchange(LoginMember buyer, Long orderId, Long itemId, ReturnReason reason) {
+        return returnService.request(buyer.getId(), orderId, itemId, 1, reason, null, "L");
     }
 
     private OrderLine line(LoginMember buyer, Long orderId) {
@@ -253,6 +349,17 @@ class ReturnTests {
     private Long product(int price, int stock) {
         return productService.create(new ProductForm("소금창고", "반품-" + UUID.randomUUID(), Category.TOP, "설명",
                 price, 0, "#000000"), List.of(new NewOption("M", stock)));
+    }
+
+    /** 10,000원짜리 M, L 상품 */
+    private Long twoSizes(int medium, int large) {
+        Long id = product(10000, medium);
+        productService.addOption(id, "L", large);
+        return id;
+    }
+
+    private List<Integer> stocks(Long productId) {
+        return productService.get(productId).options().stream().map(o -> o.stock()).toList();
     }
 
     private int stock(Long productId) {
