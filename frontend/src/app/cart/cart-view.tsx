@@ -66,6 +66,7 @@ export function CartView() {
         ...shipping,
         cartItemIds: chosen.map((line) => line.id),
         memberCouponId: applied?.id,
+        expectedPrice: total - discount,
       });
       router.push(`/orders/${created.id}`);
     });
