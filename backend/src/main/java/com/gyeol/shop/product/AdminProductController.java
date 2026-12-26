@@ -1,0 +1,111 @@
+package com.gyeol.shop.product;
+
+import com.gyeol.shop.common.PageResponse;
+import com.gyeol.shop.product.AdminProductService.AdminProduct;
+import com.gyeol.shop.product.AdminProductService.AdminProductDetail;
+import com.gyeol.shop.product.AdminProductService.NewOption;
+import com.gyeol.shop.product.AdminProductService.ProductForm;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+/** /api/admin 아래는 SecurityConfig에서 관리자만 허용합니다. */
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+public class AdminProductController {
+
+    private static final int MAX_STOCK = 100_000;
+
+    private final AdminProductService productService;
+
+    public record ProductInfo(
+            @NotBlank(message = "브랜드를 입력해 주세요.")
+            @Size(max = 50, message = "브랜드는 50자 이하로 입력해 주세요.") String brand,
+            @NotBlank(message = "상품 이름을 입력해 주세요.")
+            @Size(max = 100, message = "상품 이름은 100자 이하로 입력해 주세요.") String name,
+            @NotNull(message = "분류를 선택해 주세요.") Category category,
+            @NotBlank(message = "설명을 입력해 주세요.")
+            @Size(max = 1000, message = "설명은 1000자 이하로 입력해 주세요.") String description,
+            @Min(value = 10, message = "정가는 10원 이상이어야 합니다.")
+            @Max(value = 100_000_000, message = "정가는 1억 원까지 입력할 수 있습니다.") int listPrice,
+            @Min(value = 0, message = "할인율은 0~90%로 입력해 주세요.")
+            @Max(value = 90, message = "할인율은 0~90%로 입력해 주세요.") int discountRate,
+            @NotNull(message = "색상을 선택해 주세요.")
+            @Pattern(regexp = "#[0-9a-fA-F]{6}", message = "색상 형식이 올바르지 않습니다.") String colorHex) {
+        ProductForm toForm() {
+            return new ProductForm(brand, name, category, description, listPrice, discountRate, colorHex);
+        }
+    }
+
+    public record OptionRequest(
+            @NotBlank(message = "사이즈를 입력해 주세요.")
+            @Size(max = 20, message = "사이즈는 20자 이하로 입력해 주세요.") String size,
+            @Min(value = 0, message = "재고는 0개 이상이어야 합니다.")
+            @Max(value = MAX_STOCK, message = "재고는 10만 개까지 입력할 수 있습니다.") int stock) {
+    }
+
+    public record CreateRequest(
+            @NotNull(message = "상품 정보를 입력해 주세요.") @Valid ProductInfo product,
+            @NotEmpty(message = "사이즈를 하나 이상 입력해 주세요.")
+            @Size(max = 30, message = "사이즈는 30개까지 넣을 수 있습니다.") List<@NotNull @Valid OptionRequest> options) {
+    }
+
+    public record OnSaleRequest(@NotNull(message = "판매 상태를 선택해 주세요.") Boolean onSale) {
+    }
+
+    public record StockRequest(
+            @Min(value = -MAX_STOCK, message = "한 번에 10만 개까지 바꿀 수 있습니다.")
+            @Max(value = MAX_STOCK, message = "한 번에 10만 개까지 바꿀 수 있습니다.") int change) {
+    }
+
+    public record ProductCreated(Long id) {
+    }
+
+    public record StockResponse(int stock) {
+    }
+
+    @GetMapping("/products")
+    public PageResponse<AdminProduct> list(@RequestParam(defaultValue = "") String q,
+                                           @RequestParam(defaultValue = "0") int page) {
+        return productService.list(q, page);
+    }
+
+    @GetMapping("/products/{id}")
+    public AdminProductDetail get(@PathVariable Long id) {
+        return productService.get(id);
+    }
+
+    @PostMapping("/products")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProductCreated create(@Valid @RequestBody CreateRequest request) {
+        return new ProductCreated(productService.create(request.product().toForm(), request.options().stream()
+                .map(o -> new NewOption(o.size(), o.stock())).toList()));
+    }
+
+    @PutMapping("/products/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void edit(@PathVariable Long id, @Valid @RequestBody ProductInfo request) {
+        productService.edit(id, request.toForm());
+    }
+
+    @PutMapping("/products/{id}/on-sale")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeOnSale(@PathVariable Long id, @Valid @RequestBody OnSaleRequest request) {
+        productService.changeOnSale(id, request.onSale());
+    }
+
+    @PostMapping("/products/{id}/options")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void addOption(@PathVariable Long id, @Valid @RequestBody OptionRequest request) {
+        productService.addOption(id, request.size(), request.stock());
+    }
+
+    @PostMapping("/options/{id}/stock")
+    public StockResponse adjustStock(@PathVariable Long id, @Valid @RequestBody StockRequest request) {
+        return new StockResponse(productService.adjustStock(id, request.change()));
+    }
+}

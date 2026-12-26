@@ -1,0 +1,79 @@
+import { CATEGORIES, type AdminProductDetail } from "@/lib/types";
+
+/** 등록과 수정 화면이 함께 쓰는 입력 칸 */
+export function ProductFields({ detail }: { detail?: AdminProductDetail }) {
+  const product = detail?.product;
+  return (
+    <div className="grid gap-5 sm:grid-cols-2">
+      <label className="block">
+        브랜드
+        <input name="brand" required maxLength={50} defaultValue={product?.brand} className="field" />
+      </label>
+      <label className="block">
+        상품 이름
+        <input name="name" required maxLength={100} defaultValue={product?.name} className="field" />
+      </label>
+      <label className="block">
+        분류
+        <select name="category" required defaultValue={product?.category ?? "TOP"} className="field">
+          {CATEGORIES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        색상
+        <input name="colorHex" type="color" defaultValue={product?.colorHex ?? "#7c8b6f"} className="field p-1.5" />
+      </label>
+      <label className="block">
+        정가(원)
+        <input
+          name="listPrice"
+          type="number"
+          required
+          min={10}
+          max={100000000}
+          defaultValue={product?.listPrice}
+          className="field"
+        />
+      </label>
+      <label className="block">
+        할인율(%)
+        <input
+          name="discountRate"
+          type="number"
+          required
+          min={0}
+          max={90}
+          defaultValue={product?.discountRate ?? 0}
+          className="field"
+        />
+      </label>
+      <label className="block sm:col-span-2">
+        설명
+        <textarea
+          name="description"
+          required
+          maxLength={1000}
+          rows={3}
+          defaultValue={detail?.description}
+          className="mt-1.5 block w-full border border-line bg-white p-3 text-base"
+        />
+      </label>
+    </div>
+  );
+}
+
+export function readProduct(form: FormData) {
+  return {
+    brand: form.get("brand"),
+    name: form.get("name"),
+    category: form.get("category"),
+    colorHex: form.get("colorHex"),
+    description: form.get("description"),
+    listPrice: Number(form.get("listPrice")),
+    discountRate: Number(form.get("discountRate")),
+  };
+}

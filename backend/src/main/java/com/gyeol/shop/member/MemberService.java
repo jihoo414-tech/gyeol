@@ -3,12 +3,14 @@ package com.gyeol.shop.member;
 import com.gyeol.shop.common.ApiException;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MemberService implements UserDetailsService {
@@ -26,6 +28,17 @@ public class MemberService implements UserDetailsService {
         } catch (DataIntegrityViolationException e) {
             // 같은 이메일로 동시에 가입한 경우 유니크 제약이 막아 줍니다.
             throw duplicateEmail();
+        }
+    }
+
+    /** 이미 가입된 이메일은 관리자로 올리지 않습니다. 이메일 인증이 없어 본인인지 알 수 없기 때문입니다. */
+    public void createAdmin(String email, String password) {
+        String normalized = normalize(email);
+        var existing = memberRepository.findByEmail(normalized);
+        if (existing.isEmpty()) {
+            memberRepository.save(Member.admin(normalized, passwordEncoder.encode(password)));
+        } else if (existing.get().getRole() != Role.ADMIN) {
+            log.warn("ADMIN_EMAIL이 이미 일반 회원으로 가입되어 있어 관리자 계정을 만들지 않았습니다. 다른 이메일을 쓰세요.");
         }
     }
 

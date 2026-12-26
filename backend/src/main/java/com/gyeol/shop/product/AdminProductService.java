@@ -1,0 +1,129 @@
+package com.gyeol.shop.product;
+
+import com.gyeol.shop.common.ApiException;
+import com.gyeol.shop.common.PageResponse;
+import com.gyeol.shop.product.ProductController.OptionResponse;
+import com.gyeol.shop.product.ProductController.ProductSummary;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class AdminProductService {
+
+    private static final int PAGE_SIZE = 20;
+
+    private final ProductRepository productRepository;
+    private final ProductOptionRepository optionRepository;
+    private final BrandRepository brandRepository;
+
+    public record ProductForm(String brand, String name, Category category, String description,
+                              int listPrice, int discountRate, String colorHex) {
+    }
+
+    public record NewOption(String size, int stock) {
+    }
+
+    public record AdminProduct(ProductSummary product, boolean onSale, long totalStock) {
+        static AdminProduct from(Product p) {
+            return new AdminProduct(ProductSummary.from(p), p.isOnSale(),
+                    p.getOptions().stream().mapToLong(ProductOption::getStock).sum());
+        }
+    }
+
+    public record AdminProductDetail(ProductSummary product, String description, boolean onSale,
+                                     List<OptionResponse> options) {
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<AdminProduct> list(String q, int page) {
+        if (page < 0) {
+            throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
+        }
+        var pageable = PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
+        return PageResponse.from(productRepository.searchAll(ProductController.toPattern(q), pageable)
+                .map(AdminProduct::from));
+    }
+
+    @Transactional(readOnly = true)
+    public AdminProductDetail get(Long id) {
+        Product p = find(id);
+        return new AdminProductDetail(ProductSummary.from(p), p.getDescription(), p.isOnSale(),
+                p.getOptions().stream().map(OptionResponse::from).toList());
+    }
+
+    public Long create(ProductForm form, List<NewOption> options) {
+        var sizes = new HashSet<String>();
+        for (NewOption option : options) {
+            if (!sizes.add(option.size().strip().toLowerCase(Locale.ROOT))) {
+                throw duplicateSize();
+            }
+        }
+        Product product = Product.builder().brand(brand(form.brand())).name(form.name().strip())
+                .category(form.category()).description(form.description().strip())
+                .listPrice(form.listPrice()).discountRate(form.discountRate()).colorHex(form.colorHex())
+                .createdAt(Instant.now()).build();
+        options.forEach(option -> product.addOption(option.size().strip(), option.stock()));
+        return productRepository.save(product).getId();
+    }
+
+    public void edit(Long id, ProductForm form) {
+        find(id).edit(brand(form.brand()), form.name().strip(), form.category(), form.description().strip(),
+                form.listPrice(), form.discountRate(), form.colorHex());
+    }
+
+    public void changeOnSale(Long id, boolean onSale) {
+        find(id).setOnSale(onSale);
+    }
+
+    public void addOption(Long id, String size, int stock) {
+        Product product = find(id);
+        if (optionRepository.findIdByProductAndSize(id, size.strip()).isPresent()) {
+            throw duplicateSize();
+        }
+        product.addOption(size.strip(), stock);
+        try {
+            productRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw duplicateSize();
+        }
+    }
+
+    /**
+     * 재고를 늘리거나 줄이고 바뀐 재고를 돌려줍니다.
+     * 값을 통째로 덮어쓰면 그사이 들어온 주문의 차감이 사라지므로, 행을 잠그고 증감만 합니다.
+     */
+    public int adjustStock(Long optionId, int change) {
+        ProductOption option = optionRepository.findAllForUpdate(List.of(optionId)).stream().findFirst()
+                .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
+        option.adjustStock(change);
+        return option.getStock();
+    }
+
+    private Product find(Long id) {
+        return productRepository.findWithDetailsById(id)
+                .orElseThrow(() -> ApiException.notFound("상품을 찾을 수 없습니다."));
+    }
+
+    private Brand brand(String name) {
+        try {
+            return brandRepository.findByName(name.strip())
+                    .orElseGet(() -> brandRepository.saveAndFlush(new Brand(name.strip())));
+        } catch (DataIntegrityViolationException e) {
+            throw ApiException.conflict("같은 이름의 브랜드가 방금 등록되었습니다. 다시 시도해 주세요.");
+        }
+    }
+
+    private static ApiException duplicateSize() {
+        return ApiException.conflict("같은 사이즈가 이미 있습니다.");
+    }
+}

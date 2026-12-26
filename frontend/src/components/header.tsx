@@ -45,6 +45,11 @@ export function Header() {
         <div className="ml-auto flex items-center gap-4 text-sm">
           {member ? (
             <>
+              {member.role === "ADMIN" && (
+                <Link href="/admin/products" className="py-2 font-semibold text-cobalt">
+                  관리
+                </Link>
+              )}
               <Link href="/orders" className="py-2 hover:text-cobalt">
                 주문 내역
               </Link>

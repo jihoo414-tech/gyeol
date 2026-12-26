@@ -25,6 +25,9 @@ public class ProductController {
     }
 
     public record OptionResponse(Long id, String size, int stock) {
+        static OptionResponse from(ProductOption o) {
+            return new OptionResponse(o.getId(), o.getSize(), o.getStock());
+        }
     }
 
     public record ProductDetail(ProductSummary product, String description, List<OptionResponse> options) {
@@ -45,16 +48,14 @@ public class ProductController {
 
     @GetMapping("/{id}")
     public ProductDetail detail(@PathVariable Long id) {
-        Product product = productRepository.findWithDetailsById(id)
+        Product product = productRepository.findWithDetailsById(id).filter(Product::isOnSale)
                 .orElseThrow(() -> ApiException.notFound("상품을 찾을 수 없습니다."));
         return new ProductDetail(ProductSummary.from(product), product.getDescription(),
-                product.getOptions().stream()
-                        .map(o -> new OptionResponse(o.getId(), o.getSize(), o.getStock()))
-                        .toList());
+                product.getOptions().stream().map(OptionResponse::from).toList());
     }
 
     /** 검색어에 들어간 %, _ 를 일반 문자로 취급합니다. */
-    private static String toPattern(String q) {
+    static String toPattern(String q) {
         String escaped = q.strip().toLowerCase(Locale.ROOT)
                 .replace("!", "!!").replace("%", "!%").replace("_", "!_");
         return "%" + escaped + "%";

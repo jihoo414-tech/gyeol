@@ -36,7 +36,7 @@ export type ProductDetail = {
 
 export type Page<T> = { items: T[]; page: number; totalPages: number; totalItems: number };
 
-export type Member = { id: number; email: string; name: string };
+export type Member = { id: number; email: string; name: string; role: "USER" | "ADMIN" };
 
 export type CartLine = {
   id: number;
@@ -101,6 +101,12 @@ export const PERIODS = [
 ] as const;
 
 export type RankingItem = { product: Product; sold: number };
+
+export type AdminProduct = { product: Product; onSale: boolean; totalStock: number };
+
+export type AdminProductDetail = ProductDetail & { onSale: boolean };
+
+export type AdminCoupon = { coupon: Coupon; totalQuantity: number; issuedQuantity: number; expired: boolean };
 
 export const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 

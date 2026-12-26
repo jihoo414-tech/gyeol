@@ -15,18 +15,20 @@ public class LoginMember implements UserDetails, CredentialsContainer {
     private final Long id;
     private final String username;
     private final String name;
+    private final Role role;
     private String password;
 
     public LoginMember(Member member) {
         this.id = member.getId();
         this.username = member.getEmail();
         this.name = member.getName();
+        this.role = member.getRole();
         this.password = member.getPasswordHash();
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority("ROLE_USER"));
+        return List.of(new SimpleGrantedAuthority("ROLE_" + role));
     }
 
     @Override

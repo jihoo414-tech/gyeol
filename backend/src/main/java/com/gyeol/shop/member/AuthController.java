@@ -41,9 +41,9 @@ public class AuthController {
             @NotBlank(message = "비밀번호를 입력해 주세요.") String password) {
     }
 
-    public record MemberResponse(Long id, String email, String name) {
+    public record MemberResponse(Long id, String email, String name, Role role) {
         static MemberResponse from(LoginMember member) {
-            return new MemberResponse(member.getId(), member.getUsername(), member.getName());
+            return new MemberResponse(member.getId(), member.getUsername(), member.getName(), member.getRole());
         }
     }
 

@@ -49,7 +49,7 @@ public class OrderService {
     /** 장바구니 상품을 주문합니다. 재고 차감, 쿠폰 사용, 주문 저장, 장바구니 비우기가 한 트랜잭션입니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long place(Long memberId, Set<Long> cartItemIds, String receiverName, String phone, String address,
-                      Long memberCouponId) {
+                      Long memberCouponId, Long expectedPrice) {
         List<CartItem> cartItems = cartItemRepository.findAllForUpdate(memberId, cartItemIds);
         if (cartItems.size() != cartItemIds.size()) {
             throw ApiException.conflict("장바구니가 변경되었습니다. 다시 확인해 주세요.");
@@ -72,6 +72,10 @@ public class OrderService {
         if (memberCouponId != null) {
             order.applyCoupon(memberCouponRepository.findForUpdate(memberCouponId, memberId)
                     .orElseThrow(() -> ApiException.notFound("쿠폰을 찾을 수 없습니다.")));
+        }
+        // 장바구니를 보는 사이 가격이 바뀌었다면 모르는 금액으로 결제하지 않게 막습니다.
+        if (expectedPrice != null && expectedPrice != order.getTotalPrice()) {
+            throw ApiException.conflict("상품 가격이 바뀌었습니다. 금액을 확인하고 다시 주문해 주세요.");
         }
         orderRepository.save(order);
         cartItemRepository.deleteAll(cartItems);

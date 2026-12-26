@@ -1,0 +1,73 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { api } from "@/lib/client-api";
+import { ResultText } from "../../result-text";
+import { useAction } from "../../use-action";
+import { ProductFields, readProduct } from "../product-fields";
+
+export function NewProductForm() {
+  const router = useRouter();
+  const { busy, result, run } = useAction();
+  const [rows, setRows] = useState([0]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const stocks = data.getAll("stock");
+    const options = data.getAll("size").map((size, i) => ({ size, stock: Number(stocks[i]) }));
+    void run(async () => {
+      const { id } = await api<{ id: number }>("/api/admin/products", "POST", { product: readProduct(data), options });
+      form.reset();
+      setRows([0]);
+      router.push(`/admin/products/${id}`);
+    });
+  }
+
+  return (
+    <form onSubmit={submit} className="max-w-2xl space-y-8">
+      <h1 className="font-display text-4xl font-bold">상품 등록</h1>
+      <ProductFields />
+      <fieldset>
+        <legend className="font-semibold">사이즈와 재고</legend>
+        {rows.map((row, index) => (
+          <div key={row} className="mt-3 flex items-end gap-3">
+            <label className="flex-1">
+              사이즈
+              <input name="size" required maxLength={20} className="field" />
+            </label>
+            <label className="flex-1">
+              재고
+              <input name="stock" type="number" required min={0} max={100000} className="field" />
+            </label>
+            <button
+              type="button"
+              aria-label={`${index + 1}번째 사이즈 빼기`}
+              disabled={rows.length === 1}
+              onClick={() => setRows(rows.filter((r) => r !== row))}
+              className="min-h-12 cursor-pointer px-2 text-sm underline underline-offset-4 disabled:cursor-not-allowed disabled:text-line"
+            >
+              빼기
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          disabled={rows.length >= 30}
+          onClick={() => setRows([...rows, Math.max(...rows) + 1])}
+          className="mt-3 min-h-11 cursor-pointer text-cobalt underline underline-offset-4"
+        >
+          사이즈 추가
+        </button>
+      </fieldset>
+      <div>
+        <button className="btn" disabled={busy}>
+          등록하기
+        </button>
+        <ResultText result={result} />
+      </div>
+    </form>
+  );
+}

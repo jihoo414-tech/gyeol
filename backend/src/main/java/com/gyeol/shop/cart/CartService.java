@@ -26,7 +26,7 @@ public class CartService {
             var product = option.getProduct();
             return new CartLine(item.getId(), product.getId(), product.getBrand().getName(), product.getName(),
                     product.getCategory(), product.getColorHex(), option.getSize(), product.getSalePrice(),
-                    item.getQuantity(), option.getStock());
+                    item.getQuantity(), option.getAvailableStock());
         }
     }
 
@@ -64,8 +64,8 @@ public class CartService {
     }
 
     private static void requireStock(ProductOption option, int quantity) {
-        if (option.getStock() < quantity) {
-            throw ApiException.conflict("재고가 부족합니다. 최대 %d개까지 담을 수 있습니다.".formatted(option.getStock()));
+        if (option.getAvailableStock() < quantity) {
+            throw ApiException.conflict("재고가 부족합니다. 최대 %d개까지 담을 수 있습니다.".formatted(option.getAvailableStock()));
         }
     }
 }
