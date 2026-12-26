@@ -26,7 +26,7 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
       <h1 className="mt-3 font-display text-4xl font-bold">{brand.name}</h1>
       <nav aria-label="브랜드 상품 분류" className="mt-5 flex flex-wrap gap-x-5 text-sm">
         <Link
-          href={catalogHref(path, catalog, { category: undefined, sizes: [] })}
+          href={catalogHref(path, catalog, { category: undefined, subCategory: undefined, sizes: [] })}
           aria-current={catalog.category ? undefined : "true"}
           className={tab}
         >
@@ -35,7 +35,7 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
         {CATEGORIES.filter((c) => brand.categories.includes(c.value)).map((c) => (
           <Link
             key={c.value}
-            href={catalogHref(path, catalog, { category: c.value, sizes: [] })}
+            href={catalogHref(path, catalog, { category: c.value, subCategory: undefined, sizes: [] })}
             aria-current={c.value === catalog.category ? "true" : undefined}
             className={tab}
           >

@@ -32,7 +32,7 @@ public class AdminProductService {
     private final ImageService imageService;
     private final OrderRepository orderRepository;
 
-    public record ProductForm(String brand, String name, Category category, String description,
+    public record ProductForm(String brand, String name, SubCategory subCategory, String description,
                               int listPrice, int discountRate, String colorHex) {
     }
 
@@ -76,7 +76,7 @@ public class AdminProductService {
             }
         }
         Product product = Product.builder().brand(brand(form.brand())).name(form.name().strip())
-                .category(form.category()).description(form.description().strip())
+                .subCategory(form.subCategory()).description(form.description().strip())
                 .listPrice(form.listPrice()).discountRate(form.discountRate()).colorHex(form.colorHex())
                 .createdAt(Instant.now()).build();
         options.forEach(option -> product.addOption(option.size().strip(), option.stock()));
@@ -84,7 +84,7 @@ public class AdminProductService {
     }
 
     public void edit(Long id, ProductForm form) {
-        find(id).edit(brand(form.brand()), form.name().strip(), form.category(), form.description().strip(),
+        find(id).edit(brand(form.brand()), form.name().strip(), form.subCategory(), form.description().strip(),
                 form.listPrice(), form.discountRate(), form.colorHex());
     }
 
