@@ -38,6 +38,10 @@ export async function getRanking(params: Record<string, string>): Promise<Rankin
   return ranking;
 }
 
+export async function getSimilar(id: number): Promise<Product[]> {
+  return (await get<Product[]>(`/api/products/${id}/similar`)) ?? [];
+}
+
 export function getProduct(id: string) {
   return get<ProductDetail>(`/api/products/${encodeURIComponent(id)}`);
 }

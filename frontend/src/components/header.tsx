@@ -4,6 +4,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client-api";
+import { clearRecent } from "@/lib/recent";
 import { CATEGORIES } from "@/lib/types";
 import { useSession } from "./session";
 
@@ -14,6 +15,8 @@ export function Header() {
   async function logout() {
     try {
       await api("/api/auth/logout", "POST");
+      // 함께 쓰는 컴퓨터에서 다음 사람에게 보이지 않게 합니다.
+      clearRecent();
     } finally {
       await refresh();
       router.push("/");
@@ -45,7 +48,7 @@ export function Header() {
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-4 text-sm">
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 text-sm">
           {member ? (
             <>
               {member.role === "ADMIN" && (
@@ -73,6 +76,9 @@ export function Header() {
               로그인
             </Link>
           )}
+          <Link href="/recent" className="py-2 hover:text-cobalt">
+            최근 본 상품
+          </Link>
           <Link href="/wishes" className="py-2 hover:text-cobalt">
             찜{wishedIds.size > 0 && ` ${wishedIds.size}`}
           </Link>
