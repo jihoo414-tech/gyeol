@@ -177,6 +177,41 @@ export type AdminProductDetail = ProductDetail & { onSale: boolean };
 
 export type AdminCoupon = { coupon: Coupon; totalQuantity: number; issuedQuantity: number; expired: boolean };
 
+export type DailySales = { date: string; netSales: number; orderCount: number };
+
+/** productAmount - couponDiscount = paid, paid - refunded = netSales. 취소한 주문은 canceled 값에만 들어갑니다. */
+export type SalesReport = {
+  from: string;
+  to: string;
+  summary: {
+    productAmount: number;
+    couponDiscount: number;
+    paid: number;
+    refunded: number;
+    netSales: number;
+    orderCount: number;
+    canceledCount: number;
+    canceledAmount: number;
+  };
+  returns: { delivered: number; returned: number };
+  daily: DailySales[];
+  topProducts: {
+    productId: number;
+    brand: string;
+    name: string;
+    sold: number;
+    returned: number;
+    amount: number;
+  }[];
+};
+
+export type StockGroup = {
+  total: number;
+  options: { productId: number; brand: string; name: string; size: string; stock: number }[];
+};
+
+export type StockReport = { lowStockLimit: number; low: StockGroup; soldOut: StockGroup };
+
 export const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 
 export const orderDate = (iso: string) =>

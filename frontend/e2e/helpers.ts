@@ -34,3 +34,12 @@ export async function placeOrder(page: Page) {
   await page.getByRole("button", { name: "모의 결제로 주문하기" }).click();
   await expect(page.getByRole("heading", { name: "주문이 완료됐습니다" })).toBeVisible();
 }
+
+/** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
+export async function signInAsAdmin(page: Page, next: string) {
+  await page.goto(`/login?next=${next}`);
+  await page.getByLabel("이메일").fill("admin@example.com");
+  await page.getByLabel("비밀번호").fill("admin-pass-1");
+  await page.getByRole("main").getByRole("button", { name: "로그인" }).click();
+  await expect(page.getByRole("link", { name: "관리", exact: true })).toBeVisible();
+}

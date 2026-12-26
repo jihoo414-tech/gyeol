@@ -14,7 +14,9 @@ import lombok.*;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "orders", indexes = @Index(name = "idx_orders_status", columnList = "status"))
+@Table(name = "orders", indexes = {
+        @Index(name = "idx_orders_status", columnList = "status"),
+        @Index(name = "idx_orders_ordered_at", columnList = "orderedAt")})
 public class Order {
 
     /** 배송이 끝난 뒤 반품을 신청할 수 있는 기간 */
