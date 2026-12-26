@@ -16,11 +16,11 @@ public class ProductController {
 
     private final ProductRepository productRepository;
 
-    public record ProductSummary(Long id, String brand, String name, Category category,
+    public record ProductSummary(Long id, Long brandId, String brand, String name, Category category,
                                  int listPrice, int discountRate, int salePrice, String colorHex) {
         public static ProductSummary from(Product p) {
-            return new ProductSummary(p.getId(), p.getBrand().getName(), p.getName(), p.getCategory(),
-                    p.getListPrice(), p.getDiscountRate(), p.getSalePrice(), p.getColorHex());
+            return new ProductSummary(p.getId(), p.getBrand().getId(), p.getBrand().getName(), p.getName(),
+                    p.getCategory(), p.getListPrice(), p.getDiscountRate(), p.getSalePrice(), p.getColorHex());
         }
     }
 
@@ -33,17 +33,48 @@ public class ProductController {
     public record ProductDetail(ProductSummary product, String description, List<OptionResponse> options) {
     }
 
+    public record BrandOption(Long id, String name) {
+    }
+
+    /** 상품 목록에서 고를 수 있는 필터 항목. 상품이 없으면 가격은 null입니다. */
+    public record FilterOptions(List<BrandOption> brands, List<String> sizes, Integer minPrice, Integer maxPrice) {
+    }
+
     @GetMapping
     public PageResponse<ProductSummary> list(@RequestParam(required = false) Category category,
                                              @RequestParam(defaultValue = "") String q,
+                                             @RequestParam(defaultValue = "") List<Long> brandId,
+                                             @RequestParam(defaultValue = "") List<String> sizes,
+                                             @RequestParam(defaultValue = "0") int minPrice,
+                                             @RequestParam(defaultValue = "" + Integer.MAX_VALUE) int maxPrice,
                                              @RequestParam(defaultValue = "POPULAR") ProductSort sort,
                                              @RequestParam(defaultValue = "0") int page,
                                              @RequestParam(defaultValue = "20") int size) {
         if (page < 0 || size < 1 || size > 60) {
             throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
         }
+        if (minPrice < 0 || minPrice > maxPrice) {
+            throw ApiException.badRequest("가격 범위가 올바르지 않습니다.");
+        }
         var pageable = PageRequest.of(page, size, sort.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
-        return PageResponse.from(productRepository.search(category, toPattern(q), pageable).map(ProductSummary::from));
+        return PageResponse.from(productRepository
+                .search(category, toPattern(q), brandId, sizes, minPrice, maxPrice, pageable)
+                .map(ProductSummary::from));
+    }
+
+    /** 이미 고른 필터와 상관없이 분류, 검색어, 브랜드 화면 안에서 고를 수 있는 항목을 모두 돌려줍니다. */
+    @GetMapping("/filters")
+    public FilterOptions filters(@RequestParam(required = false) Category category,
+                                 @RequestParam(defaultValue = "") String q,
+                                 @RequestParam(required = false) Long brandId) {
+        String pattern = toPattern(q);
+        var brands = productRepository.findBrands(category, pattern).stream()
+                .filter(b -> brandId == null || b.getId().equals(brandId))
+                .map(b -> new BrandOption(b.getId(), b.getName())).toList();
+        var sizes = productRepository.findSizesInStock(category, pattern, brandId).stream()
+                .sorted(SizeOrder.INSTANCE).toList();
+        var price = productRepository.findPriceRange(category, pattern, brandId);
+        return new FilterOptions(brands, sizes, price.getMin(), price.getMax());
     }
 
     @GetMapping("/{id}")
