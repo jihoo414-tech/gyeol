@@ -108,6 +108,20 @@ class PointTests {
     }
 
     @Test
+    void 리뷰_적립_내역에서_상품을_아직_파는지_안다() {
+        LoginMember buyer = member();
+        Long productId = product(10000);
+        deliver(order(buyer, productId, 1, null, 0));
+        reviewService.write(buyer.getId(), productId, 5, "좋아요");
+        assertThat(pointService.get(buyer.getId(), 0).history().items())
+                .extracting(PointService.HistoryResponse::productOnSale).containsExactly(true, false);
+
+        productService.changeOnSale(productId, false);
+        assertThat(pointService.get(buyer.getId(), 0).history().items())
+                .extracting(PointService.HistoryResponse::productOnSale).containsExactly(false, false);
+    }
+
+    @Test
     void 잔액이나_결제_금액보다_많이_쓸_수_없다() throws Exception {
         LoginMember buyer = member();
         earn(buyer, 500000);

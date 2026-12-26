@@ -338,6 +338,8 @@ export type PointHistory = {
   amount: number;
   orderId: number | null;
   productId: number | null;
+  /** false면 상품 화면이 없습니다. */
+  productOnSale: boolean;
   createdAt: string;
 };
 

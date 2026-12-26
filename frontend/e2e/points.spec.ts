@@ -44,3 +44,21 @@ test("구매와 리뷰로 쌓은 적립금을 쓰고 취소하면 돌려받는�
   await expect(history).toHaveCount(4);
   await expect(main.locator("strong").first()).toHaveText(balance);
 });
+
+test("판매를 멈춘 상품의 적립금 내역에는 상품 링크가 없다", async ({ page }) => {
+  const entry = { type: "REVIEW_REWARD", amount: 500, orderId: null, createdAt: "2026-01-01T00:00:00Z" };
+  const items = [
+    { ...entry, id: 2, productId: 2, productOnSale: false },
+    { ...entry, id: 1, productId: 1, productOnSale: true },
+  ];
+  await page.route("**/api/points?page=*", (route) =>
+    route.fulfill({
+      json: { balance: 1000, rewardPercent: 1, reviewReward: 500, history: { items, page: 0, totalPages: 1, totalItems: 2 } },
+    }),
+  );
+  await signUp(page, "/points");
+  const history = page.getByRole("list", { name: "적립금 내역" }).getByRole("listitem");
+  await expect(history.first()).toContainText("판매를 멈춘 상품");
+  await expect(history.first().getByRole("link")).toHaveCount(0);
+  await expect(history.last().getByRole("link", { name: "상품 보기" })).toBeVisible();
+});
