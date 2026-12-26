@@ -1,3 +1,76 @@
 # 결 (GYEOL)
 
 가상의 브랜드와 상품으로 만든 학습용 패션 커머스입니다. 실제 결제나 배송은 이루어지지 않습니다.
+
+## 기능
+
+- 회원가입, 로그인, 로그아웃 (세션 쿠키, CSRF 보호)
+- 상품 목록, 분류, 검색, 정렬, 상세
+- 장바구니 담기, 수량 변경, 삭제
+- 선택한 상품 모의 주문, 주문 내역
+- 동시 주문 시 재고 초과 판매와 중복 주문 방지
+
+## 기술
+
+| 영역 | 사용 기술 |
+|---|---|
+| 프론트엔드 | Next.js 16, TypeScript, Tailwind CSS 4 |
+| 백엔드 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA, Lombok |
+| DB | MySQL 9.7 |
+| 테스트 | JUnit, Testcontainers |
+
+## 실행
+
+### 1. 백엔드
+
+Docker만 켜져 있으면 임시 MySQL과 함께 실행할 수 있습니다. 서버를 끄면 데이터도 사라집니다.
+
+```powershell
+cd backend
+.\gradlew.bat bootTestRun
+```
+
+설치된 MySQL에 데이터를 남기려면 먼저 DB와 계정을 만듭니다.
+
+```sql
+CREATE DATABASE gyeol CHARACTER SET utf8mb4;
+CREATE USER 'gyeol'@'localhost' IDENTIFIED BY '<직접 정한 비밀번호>';
+GRANT ALL PRIVILEGES ON gyeol.* TO 'gyeol'@'localhost';
+```
+
+그다음 환경 변수를 넣고 실행합니다.
+
+```powershell
+$env:DB_PASSWORD = '<직접 정한 비밀번호>'
+.\gradlew.bat bootRun
+```
+
+`DB_URL`과 `DB_USERNAME`도 환경 변수로 바꿀 수 있습니다. 상품이 없으면 처음 실행할 때 샘플 상품이 들어갑니다.
+
+### 2. 프론트엔드
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+http://localhost:3000 에서 확인합니다. 백엔드 주소가 다르면 `BACKEND_URL` 환경 변수로 지정합니다.
+
+## 검사
+
+```powershell
+cd backend
+.\gradlew.bat test      # Docker 필요
+```
+
+```powershell
+cd frontend
+npm run lint
+npm run build
+```
+
+## 작업 방식
+
+- 브랜치: GitHub Flow. `main`에서 `feat/...`, `fix/...` 브랜치를 만들고 PR로 병합합니다.
+- 커밋: [Conventional Commits](https://www.conventionalcommits.org/ko/v1.0.0/). 예: `feat(order): 주문 취소 추가`
