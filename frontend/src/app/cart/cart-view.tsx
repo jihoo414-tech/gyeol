@@ -3,17 +3,24 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { AddressFields, addressValues } from "@/components/address-fields";
 import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { useSession } from "@/components/session";
 import { api, errorMessage } from "@/lib/client-api";
-import { couponDiscount, won, type CartLine, type MyCoupon } from "@/lib/types";
+import { couponDiscount, won, type Address, type CartLine, type MyCoupon } from "@/lib/types";
+
+const addressOption =
+  "flex cursor-pointer items-start gap-3 border border-line bg-white p-3 has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-cobalt";
 
 export function CartView() {
   const router = useRouter();
   const { refresh } = useSession();
   const { data: lines, error: loadError, load } = useMemberData<CartLine[]>("/api/cart");
   const { data: coupons, load: loadCoupons } = useMemberData<MyCoupon[]>("/api/coupons/mine");
+  const { data: addresses, error: addressError, load: loadAddresses } = useMemberData<Address[]>("/api/addresses");
+  // 고르기 전(null)에는 기본 배송지를 씁니다.
+  const [addressId, setAddressId] = useState<number | "new" | null>(null);
   const [couponId, setCouponId] = useState("");
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -37,6 +44,10 @@ export function CartView() {
   // 상품을 빼서 최소 주문 금액에 못 미치면 쿠폰을 적용하지 않습니다.
   const applied = usable.find((c) => String(c.id) === couponId && total >= c.coupon.minOrderPrice);
   const discount = applied ? couponDiscount(applied.coupon, total) : 0;
+  // 목록의 맨 앞이 기본 배송지입니다. 고른 배송지가 지워졌을 때도 기본 배송지로 돌아갑니다.
+  const saved = addresses ?? [];
+  const shipTo = addressId === "new" ? undefined : (saved.find((a) => a.id === addressId) ?? saved[0]);
+  const addressLoading = !addresses && !addressError;
   const short = chosen.find((line) => line.quantity > line.stock);
 
   async function change(action: () => Promise<void>) {
@@ -60,8 +71,17 @@ export function CartView() {
 
   function order(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const shipping = Object.fromEntries(new FormData(event.currentTarget));
+    const form = new FormData(event.currentTarget);
+    const shipping = shipTo
+      ? { receiverName: shipTo.receiverName, phone: shipTo.phone, address: shipTo.address }
+      : addressValues(form);
     void change(async () => {
+      if (!shipTo && form.has("saveAddress")) {
+        // 저장한 배송지를 골라 두면, 주문이 실패해 다시 눌러도 같은 배송지가 두 번 저장되지 않습니다.
+        const { id } = await api<{ id: number }>("/api/addresses", "POST", shipping);
+        await loadAddresses();
+        setAddressId(id);
+      }
       const created = await api<{ id: number }>("/api/orders", "POST", {
         ...shipping,
         cartItemIds: chosen.map((line) => line.id),
@@ -88,6 +108,8 @@ export function CartView() {
               category={line.category}
               color={line.colorHex}
               seed={line.productId}
+              imageId={line.imageId}
+              sizes="96px"
               className="h-28 w-24 shrink-0"
             />
             <div className="min-w-0 flex-1">
@@ -144,27 +166,61 @@ export function CartView() {
       </ul>
       <form onSubmit={order} className="space-y-5 border-t border-ink pt-5">
         <h2 className="font-display text-xl font-bold">배송 정보</h2>
-        <label className="block">
-          받는 분
-          <input name="receiverName" required maxLength={30} autoComplete="name" className="field" />
-        </label>
-        <label className="block">
-          연락처
-          <input
-            name="phone"
-            type="tel"
-            required
-            pattern="0\d{1,2}-?\d{3,4}-?\d{4}"
-            title="예: 010-1234-5678"
-            placeholder="010-1234-5678"
-            autoComplete="tel"
-            className="field"
-          />
-        </label>
-        <label className="block">
-          주소
-          <input name="address" required maxLength={200} autoComplete="street-address" className="field" />
-        </label>
+        {saved.length > 0 && (
+          <fieldset>
+            <legend className="sr-only">배송지 선택</legend>
+            <div className="max-h-96 space-y-2 overflow-y-auto">
+              {saved.map((a) => (
+                <label key={a.id} className={addressOption}>
+                  <input
+                    type="radio"
+                    name="addressId"
+                    checked={shipTo?.id === a.id}
+                    onChange={() => setAddressId(a.id)}
+                    className="mt-1 size-4 shrink-0 accent-cobalt"
+                  />
+                  <span className="min-w-0 wrap-anywhere">
+                    <span className="font-semibold">{a.receiverName}</span>
+                    {a.isDefault && <span className="ml-2 text-sm text-cobalt">기본 배송지</span>}
+                    <span className="block text-sm text-muted">{a.phone}</span>
+                    <span className="block text-sm">{a.address}</span>
+                  </span>
+                </label>
+              ))}
+              <label className={addressOption}>
+                <input
+                  type="radio"
+                  name="addressId"
+                  checked={!shipTo}
+                  onChange={() => setAddressId("new")}
+                  className="mt-1 size-4 shrink-0 accent-cobalt"
+                />
+                새 배송지 입력
+              </label>
+            </div>
+            <Link
+              href="/addresses"
+              className="inline-flex min-h-11 items-center text-sm underline underline-offset-4 hover:text-cobalt"
+            >
+              배송지 관리
+            </Link>
+          </fieldset>
+        )}
+        {addressLoading ? (
+          <p role="status" className="text-muted">
+            배송지를 불러오는 중입니다
+          </p>
+        ) : (
+          !shipTo && (
+            <>
+              <AddressFields />
+              <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                <input type="checkbox" name="saveAddress" defaultChecked className="size-5 accent-cobalt" />
+                다음에도 쓰도록 저장
+              </label>
+            </>
+          )
+        )}
         <label className="block">
           쿠폰
           <select
@@ -199,7 +255,7 @@ export function CartView() {
             {error || loadError}
           </p>
         )}
-        <button className="btn w-full" disabled={busy || chosen.length === 0 || short !== undefined}>
+        <button className="btn w-full" disabled={busy || addressLoading || chosen.length === 0 || short !== undefined}>
           모의 결제로 주문하기
         </button>
         <p className="text-sm text-muted">실제로 결제되지 않습니다.</p>
