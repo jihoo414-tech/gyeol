@@ -59,7 +59,7 @@ export function OrderDetail({ id }: { id: string }) {
         </ol>
       )}
       {order.returnableUntil && order.items.some((item) => item.returnableQuantity > 0) && (
-        <p className="mt-6 text-sm text-muted">{orderDate(order.returnableUntil)}까지 반품을 신청할 수 있습니다.</p>
+        <p className="mt-6 text-sm text-muted">{orderDate(order.returnableUntil)}까지 반품이나 교환을 신청할 수 있습니다.</p>
       )}
       <ul className="mt-8 border-t border-ink">
         {order.items.map((item) => (
@@ -87,7 +87,13 @@ export function OrderDetail({ id }: { id: string }) {
                   리뷰 쓰기
                 </Link>
               )}
-              <ItemReturns orderId={order.id} item={item} discounted={order.discountPrice > 0} reload={load} />
+              <ItemReturns
+                orderId={order.id}
+                item={item}
+                discounted={order.discountPrice > 0}
+                usedPoints={order.usedPoints > 0}
+                reload={load}
+              />
             </div>
             <p className="font-semibold">{won(item.unitPrice * item.quantity)}</p>
           </li>
@@ -108,8 +114,26 @@ export function OrderDetail({ id }: { id: string }) {
             </dd>
           </>
         )}
+        {order.usedPoints > 0 && (
+          <>
+            <dt className="text-muted">적립금 사용</dt>
+            <dd>
+              −{won(order.usedPoints)}
+              {canceled && " (돌려드렸습니다)"}
+            </dd>
+          </>
+        )}
         <dt className="text-muted">{canceled ? "취소 금액" : "결제 금액"}</dt>
         <dd className="text-xl font-semibold">{won(order.totalPrice)} (모의 결제)</dd>
+        {!canceled && order.rewardPoints > 0 && (
+          <>
+            <dt className="text-muted">구매 적립</dt>
+            <dd>
+              {won(order.rewardPoints)}
+              {order.status !== "DELIVERED" && " (배송이 끝나면 적립)"}
+            </dd>
+          </>
+        )}
       </dl>
       {cancelError && (
         <p role="alert" className="mt-6 text-alert">

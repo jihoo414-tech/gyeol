@@ -13,7 +13,9 @@ import org.hibernate.annotations.Formula;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 /** 바뀐 열만 저장합니다. 상품을 고치는 동안 주문이 올린 salesCount를 옛 값으로 덮어쓰지 않습니다. */
 @DynamicUpdate
-@Table(indexes = @Index(name = "idx_product_category", columnList = "category"))
+@Table(indexes = {
+        @Index(name = "idx_product_category", columnList = "category"),
+        @Index(name = "idx_product_sub_category", columnList = "subCategory")})
 public class Product {
 
     @Id
@@ -26,9 +28,14 @@ public class Product {
     @Column(nullable = false, length = 100)
     private String name;
 
+    /** 하위 분류에서 정해집니다. 분류로 찾을 때 쓰려고 저장해 둡니다. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Category category;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private SubCategory subCategory;
 
     @Column(nullable = false, length = 1000)
     private String description;
@@ -76,18 +83,19 @@ public class Product {
     private List<ProductImage> images = new ArrayList<>();
 
     @Builder
-    private Product(Brand brand, String name, Category category, String description,
+    private Product(Brand brand, String name, SubCategory subCategory, String description,
                     int listPrice, int discountRate, String colorHex, long salesCount, Instant createdAt) {
-        edit(brand, name, category, description, listPrice, discountRate, colorHex);
+        edit(brand, name, subCategory, description, listPrice, discountRate, colorHex);
         this.salesCount = salesCount;
         this.createdAt = createdAt;
     }
 
-    void edit(Brand brand, String name, Category category, String description,
+    void edit(Brand brand, String name, SubCategory subCategory, String description,
               int listPrice, int discountRate, String colorHex) {
         this.brand = brand;
         this.name = name;
-        this.category = category;
+        this.category = subCategory.getCategory();
+        this.subCategory = subCategory;
         this.description = description;
         this.listPrice = listPrice;
         this.discountRate = discountRate;

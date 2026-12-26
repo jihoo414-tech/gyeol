@@ -1,4 +1,4 @@
-import { CATEGORIES, type AdminProductDetail } from "@/lib/types";
+import { CATEGORIES, SUB_CATEGORIES, type AdminProductDetail } from "@/lib/types";
 
 /** 등록과 수정 화면이 함께 쓰는 입력 칸 */
 export function ProductFields({ detail }: { detail?: AdminProductDetail }) {
@@ -15,11 +15,15 @@ export function ProductFields({ detail }: { detail?: AdminProductDetail }) {
       </label>
       <label className="block">
         분류
-        <select name="category" required defaultValue={product?.category ?? "TOP"} className="field">
+        <select name="subCategory" required defaultValue={product?.subCategory ?? "TSHIRT"} className="field">
           {CATEGORIES.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
+            <optgroup key={c.value} label={c.label}>
+              {SUB_CATEGORIES.filter((s) => s.category === c.value).map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
@@ -70,7 +74,7 @@ export function readProduct(form: FormData) {
   return {
     brand: form.get("brand"),
     name: form.get("name"),
-    category: form.get("category"),
+    subCategory: form.get("subCategory"),
     colorHex: form.get("colorHex"),
     description: form.get("description"),
     listPrice: Number(form.get("listPrice")),

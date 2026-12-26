@@ -18,6 +18,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByMemberIdAndStatusNotAndItemsProductId(Long memberId, OrderStatus status, Long productId);
 
+    /** 배송이 끝난 이 상품을 하나라도 반품하지 않고 갖고 있는지 */
+    @Query("""
+            select count(i) > 0 from OrderItem i
+            where i.order.member.id = :memberId and i.productId = :productId
+              and i.order.status = OrderStatus.DELIVERED and i.returnedQuantity < i.quantity
+            """)
+    boolean keepsDelivered(Long memberId, Long productId);
+
     boolean existsByItemsImageId(String imageId);
 
     /** 취소를 두 번 누르거나 취소와 배송 시작이 겹쳐도 하나만 되도록 주문 행을 잠급니다. */

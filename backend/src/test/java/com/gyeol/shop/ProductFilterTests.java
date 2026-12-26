@@ -35,10 +35,10 @@ class ProductFilterTests {
         key = UUID.randomUUID().toString().substring(0, 8);
         first = brandRepository.save(new Brand("가-" + key));
         second = brandRepository.save(new Brand("나-" + key));
-        product(first, "셔츠", Category.TOP, 10000, "L", 3, "S", 0);
-        product(first, "바지", Category.PANTS, 30000, "30", 1, "28", 2);
-        product(second, "니트", Category.TOP, 50000, "S", 4, "XL", 1);
-        Product hidden = product(second, "숨긴 상품", Category.BAG, 90000, "FREE", 9, "MINI", 9);
+        product(first, "셔츠", SubCategory.SHIRT, 10000, "L", 3, "S", 0);
+        product(first, "바지", SubCategory.DENIM, 30000, "30", 1, "28", 2);
+        product(second, "니트", SubCategory.KNIT, 50000, "S", 4, "XL", 1);
+        Product hidden = product(second, "숨긴 상품", SubCategory.TOTE_BAG, 90000, "FREE", 9, "MINI", 9);
         hidden.setOnSale(false);
         productRepository.save(hidden);
     }
@@ -70,6 +70,25 @@ class ProductFilterTests {
     void 필터를_함께_쓰면_모두_맞는_상품만_찾는다() throws Exception {
         expectNames("셔츠").search("brandId", first.getId().toString(), "sizes", "L", "sizes", "S",
                 "category", "TOP", "maxPrice", "20000");
+    }
+
+    @Test
+    void 하위_분류로_찾고_필터_항목도_좁힌다() throws Exception {
+        expectNames("셔츠", "니트").search("category", "TOP");
+        expectNames("니트").search("category", "TOP", "subCategory", "KNIT");
+        expectNames("니트").search("subCategory", "KNIT");
+        expectNames().search("category", "PANTS", "subCategory", "KNIT");
+        mvc.perform(get("/api/products").param("subCategory", "NOPE")).andExpect(status().isBadRequest());
+
+        // 고른 하위 분류와 상관없이 옮겨 갈 수 있는 하위 분류는 모두 나옵니다.
+        mvc.perform(get("/api/products/filters").param("q", key).param("category", "TOP").param("subCategory", "KNIT"))
+                .andExpect(jsonPath("$.subCategories", contains("SHIRT", "KNIT")))
+                .andExpect(jsonPath("$.brands[*].name", contains(second.getName())))
+                .andExpect(jsonPath("$.sizes", contains("S", "XL")))
+                .andExpect(jsonPath("$.minPrice").value(50000));
+        mvc.perform(get("/api/products/filters").param("q", key).param("category", "TOP")
+                        .param("brandId", first.getId().toString()))
+                .andExpect(jsonPath("$.subCategories", contains("SHIRT")));
     }
 
     @Test
@@ -115,9 +134,9 @@ class ProductFilterTests {
         };
     }
 
-    private Product product(Brand brand, String name, Category category, int salePrice,
+    private Product product(Brand brand, String name, SubCategory subCategory, int salePrice,
                             String size1, int stock1, String size2, int stock2) {
-        Product product = Product.builder().brand(brand).name(name).category(category)
+        Product product = Product.builder().brand(brand).name(name).subCategory(subCategory)
                 .description("테스트").listPrice(salePrice * 2).discountRate(50).colorHex("#000000")
                 .createdAt(Instant.now()).build();
         product.addOption(size1, stock1);

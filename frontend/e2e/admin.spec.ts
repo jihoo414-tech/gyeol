@@ -1,15 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addToCart, openProduct, placeOrder, signUp } from "./helpers";
-
-/** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
-async function signInAsAdmin(page: Page, next: string) {
-  await page.goto(`/login?next=${next}`);
-  await page.getByLabel("이메일").fill("admin@example.com");
-  await page.getByLabel("비밀번호").fill("admin-pass-1");
-  await page.getByRole("main").getByRole("button", { name: "로그인" }).click();
-  await expect(page.getByRole("link", { name: "관리", exact: true })).toBeVisible();
-}
+import { expect, test, type Locator } from "@playwright/test";
+import { addToCart, deliverAsAdmin, openProduct, placeOrder, signInAsAdmin, signUp } from "./helpers";
 
 test("일반 회원은 관리 화면을 볼 수 없다", async ({ page }) => {
   await signUp(page);
@@ -24,6 +15,7 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await page.getByRole("link", { name: "상품 등록" }).click();
   await page.getByLabel("브랜드").fill("소금창고");
   await page.getByLabel("상품 이름").fill(name);
+  await page.locator("select[name=subCategory]").selectOption({ label: "셔츠" });
   await page.getByLabel("정가(원)").fill("50000");
   await page.getByLabel("설명").fill("테스트로 만든 상품입니다.");
   await page.getByLabel("사이즈", { exact: true }).fill("M");
@@ -43,6 +35,7 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await page.getByRole("link", { name: "상점에서 보기" }).click();
   // 숨겨진 이전 화면에도 같은 글자가 있을 수 있어, 상점 화면에만 있는 버튼으로 이동을 확인합니다.
   await expect(page.getByRole("button", { name: "장바구니 담기" })).toBeVisible();
+  await expect(main.getByRole("navigation", { name: "상품 위치" })).toContainText("셔츠");
   await expect(main.getByText("40,000원").filter({ visible: true })).toBeVisible();
   const shopUrl = page.url();
 
@@ -157,14 +150,7 @@ test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 
   const requestButton = page.getByRole("button", { name: `${name} 반품 신청` });
   await expect(requestButton).toHaveCount(0);
 
-  const admin = await browser.newPage();
-  admin.on("dialog", (dialog) => dialog.accept());
-  await signInAsAdmin(admin, "/admin/orders");
-  const order = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
-  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
-    await order.getByRole("button", { name: step }).click();
-  }
-  await expect(order).toContainText("배송 완료");
+  const admin = await deliverAsAdmin(browser, orderId);
 
   async function requestReturn(reason: string) {
     await page.reload();
@@ -172,7 +158,7 @@ test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 
     await page.getByLabel("반품 사유").selectOption({ label: reason });
     await page.getByRole("button", { name: "신청하기" }).click();
   }
-  const history = page.getByRole("list", { name: `${name} 반품 내역` }).getByRole("listitem");
+  const history = page.getByRole("list", { name: `${name} 반품, 교환 내역` }).getByRole("listitem");
   const row = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
 
   await requestReturn("단순 변심");
@@ -198,43 +184,37 @@ test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 
   await expect(page.getByRole("main").getByRole("link", { name: /배송 완료, 반품 완료/ })).toBeVisible();
 });
 
-test("구매 금액이 쌓이면 등급이 올라 등급 쿠폰을 받는다", async ({ page, browser }) => {
-  const coupon = `실버 쿠폰 ${randomUUID().slice(0, 8)}`;
-  const admin = await browser.newPage();
-  await signInAsAdmin(admin, "/admin/coupons");
-  await admin.getByLabel("쿠폰 이름").fill(coupon);
-  await admin.getByLabel("할인 금액(원)").fill("1000");
-  await admin.getByLabel("수량(장)").fill("10");
-  await admin.getByLabel("받을 수 있는 회원").selectOption({ label: "실버 등급부터" });
-  await admin.getByLabel("만료 시각(한국 시간)").fill("2099-12-31T23:59");
-  await admin.getByRole("button", { name: "발행하기" }).click();
-  await expect(admin.getByRole("listitem").filter({ hasText: coupon })).toContainText("실버 등급부터 받을 수 있음");
-
-  await signUp(page, "/grade");
-  const mine = page.getByRole("region", { name: "내 등급" });
-  await expect(mine).toContainText("브론즈");
-  await expect(mine).toContainText("200,000원 더 구매하면 실버 등급이 됩니다.");
-  await page.getByRole("link", { name: "등급 쿠폰 보러 가기" }).click();
-  await expect(page.getByRole("button", { name: `${coupon} 등급 부족` })).toBeDisabled();
-
-  await openProduct(page, "소프트 울 하프 코트");
-  await page.getByRole("radio", { name: /^S/ }).check({ force: true });
+test("배송이 끝난 상품을 다른 사이즈로 교환한다", async ({ page, browser }) => {
+  const name = "물결 조직 풀오버";
+  await signUp(page);
+  await openProduct(page, name);
+  await page.getByText("M", { exact: true }).filter({ visible: true }).click();
   await page.getByRole("button", { name: "장바구니 담기" }).click();
   await page.getByRole("link", { name: "장바구니 보기" }).click();
   await placeOrder(page);
   const orderId = page.url().split("/").pop();
-  await admin.goto("/admin/orders");
+  const admin = await deliverAsAdmin(browser, orderId);
+
+  await page.reload();
+  await page.getByRole("button", { name: `${name} 교환 신청` }).click();
+  const size = page.getByLabel("바꿀 사이즈");
+  await expect(size.getByRole("option", { name: /^M / })).toHaveCount(0);
+  await expect(size.getByRole("option", { name: "XL (품절)" })).toHaveAttribute("disabled");
+  await size.selectOption("L");
+  await page.getByLabel("교환 사유").selectOption({ label: "사이즈가 맞지 않음" });
+  await page.getByRole("button", { name: "신청하기" }).click();
+  const history = page.getByRole("list", { name: `${name} 반품, 교환 내역` }).getByRole("listitem");
+  await expect(history).toContainText("교환 신청됨");
+  await expect(history).toContainText("M → L");
+  await expect(history).not.toContainText("환불");
+
+  await admin.goto("/admin/returns");
   const row = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
-  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
-    await row.getByRole("button", { name: step }).click();
-  }
-  await expect(row).toContainText("배송 완료");
+  await expect(row).toContainText("(M → L, 1개)");
+  await row.getByRole("button", { name: "교환 완료" }).click();
+  await expect(admin.getByRole("status").filter({ hasText: "완료했습니다" })).toBeVisible();
   await admin.close();
 
-  await page.goto("/grade");
-  await expect(mine).toContainText("실버");
-  await expect(mine).toContainText("260,100원");
-  await page.goto("/coupons");
-  await page.getByRole("button", { name: `${coupon} 받기` }).click();
-  await expect(page.getByRole("button", { name: `${coupon} 받음` })).toBeVisible();
+  await page.getByRole("link", { name: "주문 내역 보기" }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /배송 완료, 교환 완료/ })).toBeVisible();
 });

@@ -86,9 +86,9 @@ class GradeTests {
         Long orderId = order(member, 100_000, 5);
         deliver(orderId);
         Long itemId = orderService.get(member.getId(), orderId).items().getFirst().id();
-        Long rejected = returnService.request(member.getId(), orderId, itemId, 1, ReturnReason.SIZE, null);
+        Long rejected = returnService.request(member.getId(), orderId, itemId, 1, ReturnReason.SIZE, null, null);
         returnService.reject(rejected, "사용한 흔적");
-        Long returned = returnService.request(member.getId(), orderId, itemId, 1, ReturnReason.SIZE, null);
+        Long returned = returnService.request(member.getId(), orderId, itemId, 1, ReturnReason.SIZE, null, null);
         // 신청만 하거나 거절된 반품은 등급에 영향을 주지 않습니다.
         assertThat(gradeService.gradeOf(member.getId())).isEqualTo(MemberGrade.GOLD);
         returnService.complete(returned);
@@ -102,7 +102,7 @@ class GradeTests {
         Long old = order(member, 100_000, 5);
         deliver(old);
         Long itemId = orderService.get(member.getId(), old).items().getFirst().id();
-        returnService.complete(returnService.request(member.getId(), old, itemId, 1, ReturnReason.SIZE, null));
+        returnService.complete(returnService.request(member.getId(), old, itemId, 1, ReturnReason.SIZE, null, null));
         jdbc.update("update orders set delivered_at = delivered_at - interval 7 month where id = ?", old);
         assertThat(gradeService.get(member.getId()).purchasePrice()).isZero();
         deliver(order(member, 200_000, 1));
@@ -128,7 +128,7 @@ class GradeTests {
         Long memberCouponId = couponService.issue(member.getId(), couponId);
 
         Long itemId = orderService.get(member.getId(), orderId).items().getFirst().id();
-        returnService.complete(returnService.request(member.getId(), orderId, itemId, 1, ReturnReason.SIZE, null));
+        returnService.complete(returnService.request(member.getId(), orderId, itemId, 1, ReturnReason.SIZE, null, null));
         assertThat(gradeService.gradeOf(member.getId())).isEqualTo(MemberGrade.BRONZE);
         cartService.add(member.getId(), product(10_000).getOptions().getFirst().getId(), 1);
         Long discounted = place(member, memberCouponId);
@@ -151,6 +151,27 @@ class GradeTests {
         }
     }
 
+    @Test
+    void 적립금은_주문할_때의_등급으로_쌓인다() throws Exception {
+        LoginMember member = member();
+        Long first = order(member, 500_000, 1);
+        Long second = order(member, 10_000, 1);
+        assertThat(rewardPoints(member, first)).isEqualTo(5_000);
+        deliver(first);
+
+        // 등급이 오르기 전에 주문한 것은 배송이 나중에 끝나도 그때의 1%입니다.
+        deliver(second);
+        assertThat(rewardPoints(member, second)).isEqualTo(100);
+        assertThat(rewardPoints(member, order(member, 10_000, 1))).isEqualTo(300);
+        mvc.perform(get("/api/points").with(user(member)))
+                .andExpect(jsonPath("$.rewardPercent").value(3))
+                .andExpect(jsonPath("$.balance").value(5_100));
+    }
+
+    private long rewardPoints(LoginMember member, Long orderId) {
+        return orderService.get(member.getId(), orderId).rewardPoints();
+    }
+
     private boolean locked(Long memberId, Long couponId) {
         return couponService.available(memberId).stream().filter(c -> c.coupon().id().equals(couponId))
                 .findFirst().orElseThrow().locked();
@@ -169,7 +190,7 @@ class GradeTests {
 
     private Long place(LoginMember member, Long memberCouponId) {
         return orderService.place(member.getId(), Set.of(cartService.list(member.getId()).getFirst().id()),
-                "테스터", "010-0000-0000", "서울시 테스트로 1", memberCouponId, null);
+                "테스터", "010-0000-0000", "서울시 테스트로 1", memberCouponId, 0, null);
     }
 
     private LoginMember member() {
@@ -180,7 +201,7 @@ class GradeTests {
 
     private Product product(int price) {
         Brand brand = brandRepository.save(new Brand("등급-" + UUID.randomUUID().toString().substring(0, 8)));
-        Product product = Product.builder().brand(brand).name("등급 상품").category(Category.TOP)
+        Product product = Product.builder().brand(brand).name("등급 상품").subCategory(SubCategory.TSHIRT)
                 .description("테스트").listPrice(price).discountRate(0).colorHex("#000000")
                 .createdAt(Instant.now()).build();
         product.addOption("M", 50);
