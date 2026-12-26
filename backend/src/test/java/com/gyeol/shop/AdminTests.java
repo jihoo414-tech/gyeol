@@ -19,8 +19,8 @@ import com.gyeol.shop.order.OrderStatus;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
-import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.review.ReviewService;
 import com.gyeol.shop.wish.WishService;
 import java.time.Instant;
@@ -78,7 +78,7 @@ class AdminTests {
         LoginMember admin = admin();
         String name = "신상품-" + UUID.randomUUID();
         String info = """
-                {"brand":"소금창고","name":"%s","category":"TOP","description":"설명","listPrice":20000,\
+                {"brand":"소금창고","name":"%s","subCategory":"TSHIRT","description":"설명","listPrice":20000,\
                 "discountRate":%d,"colorHex":"#aabbcc"}""";
         String options = "[{\"size\":\"S\",\"stock\":3},{\"size\":\"%s\",\"stock\":0}]";
 
@@ -99,7 +99,12 @@ class AdminTests {
         Long id = productService.list(name, 0).items().getFirst().product().id();
         mvc.perform(json(put("/api/admin/products/" + id), admin, info.formatted(name, 50)))
                 .andExpect(status().isNoContent());
-        mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.product.salePrice").value(10000));
+        mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.product.salePrice").value(10000))
+                .andExpect(jsonPath("$.product.category").value("TOP"));
+        mvc.perform(json(put("/api/admin/products/" + id), admin, info.formatted(name, 50).replace("TSHIRT", "COAT")))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.product.subCategory").value("COAT"))
+                .andExpect(jsonPath("$.product.category").value("OUTER"));
 
         mvc.perform(json(post("/api/admin/products/" + id + "/options"), admin, "{\"size\":\"M\",\"stock\":1}"))
                 .andExpect(status().isConflict());
@@ -305,7 +310,7 @@ class AdminTests {
 
     private Long order(LoginMember buyer, Long itemId, Long expectedPrice) {
         return orderService.place(buyer.getId(), Set.of(itemId), "테스터", "010-0000-0000", "서울시 테스트로 1",
-                null, expectedPrice);
+                null, 0, expectedPrice);
     }
 
     private Long product(int stock) {
@@ -313,7 +318,7 @@ class AdminTests {
     }
 
     private static ProductForm form(String name, int price) {
-        return new ProductForm("소금창고", name, Category.TOP, "설명", price, 0, "#000000");
+        return new ProductForm("소금창고", name, SubCategory.TSHIRT, "설명", price, 0, "#000000");
     }
 
     private Long option(Long productId) {

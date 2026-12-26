@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Hahmlet, IBM_Plex_Sans_KR } from "next/font/google";
+import { Suspense } from "react";
+import { AlertWatcher } from "@/components/alert-watcher";
 import { Header } from "@/components/header";
 import { SessionProvider } from "@/components/session";
 import "./globals.css";
@@ -18,6 +20,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-dvh flex-col font-sans antialiased">
         <SessionProvider>
           <Header />
+          <Suspense>
+            <AlertWatcher />
+          </Suspense>
           <main className="flex-1">{children}</main>
         </SessionProvider>
         <footer className="mt-20 border-t border-line">

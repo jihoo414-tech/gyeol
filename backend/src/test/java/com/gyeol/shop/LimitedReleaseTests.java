@@ -19,8 +19,8 @@ import com.gyeol.shop.order.ReturnService;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
-import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.LimitedRelease;
+import com.gyeol.shop.product.SubCategory;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -78,7 +78,7 @@ class LimitedReleaseTests {
     @Test
     void 등록할_때_정하면_처음부터_발매_전이다() throws Exception {
         String response = mvc.perform(json(post("/api/admin/products"), admin(), """
-                        {"product":{"brand":"소금창고","name":"발매 상품","category":"TOP","description":"설명",
+                        {"product":{"brand":"소금창고","name":"발매 상품","subCategory":"TSHIRT","description":"설명",
                          "listPrice":10000,"discountRate":0,"colorHex":"#000000"},
                          "options":[{"size":"M","stock":3}],"release":{"opensAt":"%s","limitPerMember":1}}
                         """.formatted(TOMORROW)))
@@ -135,7 +135,7 @@ class LimitedReleaseTests {
             orderService.changeStatus(orderId, next);
         }
         Long orderItemId = orderService.get(buyer.getId(), orderId).items().getFirst().id();
-        Long returnId = returnService.request(buyer.getId(), orderId, orderItemId, 1, ReturnReason.SIZE, null);
+        Long returnId = returnService.request(buyer.getId(), orderId, orderItemId, 1, ReturnReason.SIZE, null, null);
         Long again = add(buyer, id, 0, 1);
         assertThatThrownBy(() -> order(buyer, again)).isInstanceOf(ApiException.class);
         returnService.complete(returnId);
@@ -224,7 +224,7 @@ class LimitedReleaseTests {
     }
 
     private Long order(LoginMember buyer, Long... itemIds) {
-        return orderService.place(buyer.getId(), Set.of(itemIds), "테스터", "010-0000-0000", "서울시 테스트로 1", null, null);
+        return orderService.place(buyer.getId(), Set.of(itemIds), "테스터", "010-0000-0000", "서울시 테스트로 1", null, 0, null);
     }
 
     private Long product(LimitedRelease release, int... stocks) {
@@ -232,7 +232,7 @@ class LimitedReleaseTests {
         for (int stock : stocks) {
             options.add(new NewOption("S" + options.size(), stock));
         }
-        return productService.create(new ProductForm("소금창고", "발매-" + UUID.randomUUID(), Category.TOP, "설명",
+        return productService.create(new ProductForm("소금창고", "발매-" + UUID.randomUUID(), SubCategory.TSHIRT, "설명",
                 10000, 0, "#000000"), options, release);
     }
 

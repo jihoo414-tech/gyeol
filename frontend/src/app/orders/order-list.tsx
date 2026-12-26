@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { LoadState, useMemberData } from "@/components/member-data";
-import { ORDER_STATUS, orderDate, RETURN_STATUS, won, type Order } from "@/lib/types";
+import { ORDER_STATUS, orderDate, returnStatus, won, type Order } from "@/lib/types";
 
-/** 처리 중인 반품을 먼저 보여 주고, 거절된 반품은 주문 상세에서만 보여 줍니다. */
+/** 처리 중인 반품이나 교환을 먼저 보여 주고, 거절된 신청은 주문 상세에서만 보여 줍니다. */
 function returnLabel(order: Order) {
-  const statuses = order.items.flatMap((item) => item.returns.map((info) => info.status));
-  const status = (["REQUESTED", "COMPLETED"] as const).find((value) => statuses.includes(value));
-  return status ? `, ${RETURN_STATUS[status]}` : "";
+  const returns = order.items.flatMap((item) => item.returns);
+  const shown =
+    returns.find((info) => info.status === "REQUESTED") ?? returns.find((info) => info.status === "COMPLETED");
+  return shown ? `, ${returnStatus(shown)}` : "";
 }
 
 export function OrderList() {

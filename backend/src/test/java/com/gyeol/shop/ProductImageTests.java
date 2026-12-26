@@ -14,7 +14,7 @@ import com.gyeol.shop.order.OrderService;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
-import com.gyeol.shop.product.Category;
+import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.wish.WishService;
 import java.util.List;
 import java.util.Set;
@@ -107,7 +107,7 @@ class ProductImageTests {
         var line = cartService.list(buyer.getId()).getFirst();
         assertThat(line.imageId()).isEqualTo(imageId);
         Long orderId = orderService.place(buyer.getId(), Set.of(line.id()), "테스터", "010-0000-0000",
-                "서울시 테스트로 1", null, null);
+                "서울시 테스트로 1", null, 0, null);
 
         productService.removeImage(id, imageId);
 
@@ -130,7 +130,7 @@ class ProductImageTests {
     }
 
     private Long product(String name) {
-        return productService.create(new ProductForm("소금창고", name, Category.TOP, "설명", 10000, 0, "#000000"),
+        return productService.create(new ProductForm("소금창고", name, SubCategory.TSHIRT, "설명", 10000, 0, "#000000"),
                 List.of(new NewOption("M", 5)));
     }
 

@@ -166,7 +166,7 @@ class ShopFlowTests {
     }
 
     private Long order(LoginMember buyer, Long... itemIds) {
-        return orderService.place(buyer.getId(), Set.of(itemIds), "테스터", "010-0000-0000", "서울시 테스트로 1", null, null);
+        return orderService.place(buyer.getId(), Set.of(itemIds), "테스터", "010-0000-0000", "서울시 테스트로 1", null, 0, null);
     }
 
     private LoginMember member() {
@@ -181,7 +181,7 @@ class ShopFlowTests {
 
     private Long option(int stock) {
         Brand brand = brandRepository.save(new Brand("테스트-" + UUID.randomUUID().toString().substring(0, 8)));
-        Product product = Product.builder().brand(brand).name("테스트 상품").category(Category.TOP)
+        Product product = Product.builder().brand(brand).name("테스트 상품").subCategory(SubCategory.TSHIRT)
                 .description("테스트").listPrice(10000).discountRate(10).colorHex("#000000")
                 .createdAt(Instant.now()).build();
         product.addOption("M", stock);

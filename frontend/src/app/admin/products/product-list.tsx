@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
-import { orderDate, won, type AdminProduct, type Page } from "@/lib/types";
+import { SUB_CATEGORIES, orderDate, won, type AdminProduct, type Page } from "@/lib/types";
 
 export function AdminProductList() {
   const [q, setQ] = useState("");
@@ -58,7 +58,9 @@ export function AdminProductList() {
                   className="h-20 w-16 shrink-0"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-muted">{product.brand}</span>
+                  <span className="block text-sm text-muted">
+                    {product.brand} · {SUB_CATEGORIES.find((s) => s.value === product.subCategory)?.label}
+                  </span>
                   {product.name}
                   <span className="block text-sm text-muted">{won(product.salePrice)}</span>
                   {product.release && (
