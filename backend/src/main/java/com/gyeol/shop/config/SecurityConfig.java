@@ -22,8 +22,10 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository) {
         return http
                 .authorizeHttpRequests(auth -> auth
+                        // 아래 스냅 공개 규칙보다 먼저 와야 합니다.
+                        .requestMatchers("/api/snaps/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/brands/**", "/api/rankings",
-                                "/api/coupons", "/api/images/**").permitAll()
+                                "/api/coupons", "/api/images/**", "/api/snaps/**").permitAll()
                         .requestMatchers("/api/auth/**", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

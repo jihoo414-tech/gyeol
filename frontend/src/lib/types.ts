@@ -227,6 +227,44 @@ export type ProductReviews = { averageRating: number | null; reviews: Page<Revie
 
 export type MyReview = { purchased: boolean; review: Review | null };
 
+/** hidden이 true면 관리자가 숨겨 올린 사람과 관리자에게만 보입니다. */
+export type Snap = { id: number; imageId: string; author: string; likeCount: number; hidden: boolean };
+
+/** products에는 지금 판매하는 상품만 있습니다. */
+export type SnapDetail = {
+  snap: Snap;
+  content: string;
+  createdAt: string;
+  products: Product[];
+  liked: boolean;
+  reported: boolean;
+  mine: boolean;
+};
+
+export const SNAP_SORTS = [
+  { value: "NEWEST", label: "최신순" },
+  { value: "POPULAR", label: "좋아요 많은 순" },
+] as const;
+
+export type SnapSort = (typeof SNAP_SORTS)[number]["value"];
+
+export const REPORT_REASON = {
+  INAPPROPRIATE: "불쾌하거나 부적절한 사진",
+  STOLEN: "다른 사람의 사진을 가져옴",
+  ADVERTISEMENT: "광고이거나 상품과 관련 없음",
+  ETC: "그 밖의 이유",
+} as const;
+
+export type ReportReason = keyof typeof REPORT_REASON;
+
+/** reports에는 아직 확인하지 않은 신고만 있습니다. */
+export type AdminSnap = {
+  snap: Snap;
+  content: string;
+  createdAt: string;
+  reports: { id: number; reason: ReportReason; createdAt: string }[];
+};
+
 export type MemberGrade = "BRONZE" | "SILVER" | "GOLD" | "PLATINUM";
 
 /** tiers는 낮은 등급부터 옵니다. */

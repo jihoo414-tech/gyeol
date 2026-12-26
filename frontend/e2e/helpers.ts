@@ -54,6 +54,8 @@ export async function deliverAsAdmin(browser: Browser, orderId?: string) {
   for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
     await order.getByRole("button", { name: step }).click();
   }
+  // 누른 버튼의 글자도 "배송 완료"라서, 처리가 끝나 버튼이 없어진 것까지 확인합니다.
+  await expect(order.getByRole("button")).toHaveCount(0);
   await expect(order).toContainText("배송 완료");
   return admin;
 }
