@@ -31,9 +31,13 @@ export function CartRow({
       <GarmentTile product={{ ...line, id: line.productId }} sizes="96px" className="h-28 w-24 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="text-sm text-muted">{line.brand}</p>
-        <Link href={`/products/${line.productId}`} className="underline-offset-4 hover:underline">
-          {line.name}
-        </Link>
+        {line.onSale ? (
+          <Link href={`/products/${line.productId}`} className="underline-offset-4 hover:underline">
+            {line.name}
+          </Link>
+        ) : (
+          <p>{line.name}</p>
+        )}
         <p className="text-sm text-muted">사이즈 {line.size}</p>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-center border border-line bg-white">
@@ -76,7 +80,11 @@ export function CartRow({
         )}
         {line.quantity > line.stock && (
           <p className="mt-2 text-sm text-alert">
-            {line.stock === 0 ? "품절된 상품입니다." : `재고가 ${line.stock}개만 남았습니다.`}
+            {!line.onSale
+              ? "판매가 중지된 상품입니다."
+              : line.stock === 0
+                ? "품절된 상품입니다."
+                : `재고가 ${line.stock}개만 남았습니다.`}
           </p>
         )}
       </div>

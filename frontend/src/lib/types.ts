@@ -102,6 +102,7 @@ export type Page<T> = { items: T[]; page: number; totalPages: number; totalItems
 
 export type Member = { id: number; email: string; name: string; role: "USER" | "ADMIN" };
 
+/** onSale이 false면 판매를 멈춘 상품이라 상품 화면이 없고, stock은 0입니다. */
 export type CartLine = {
   id: number;
   productId: number;
@@ -114,6 +115,7 @@ export type CartLine = {
   unitPrice: number;
   quantity: number;
   stock: number;
+  onSale: boolean;
   release: Release | null;
 };
 
@@ -184,7 +186,6 @@ export type AdminReturn = {
 
 /** onSale이 false면 상품 화면이 없습니다. returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
 export type OrderItem = Omit<CartLine, "stock" | "release"> & {
-  onSale: boolean;
   returnableQuantity: number;
   returns: ReturnInfo[];
 };

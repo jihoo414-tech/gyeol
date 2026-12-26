@@ -17,6 +17,8 @@ export function SnapForm({ initialProduct }: { initialProduct?: Product }) {
   const { member } = useSession();
   const initial = initialProduct ? [initialProduct] : [];
   const [products, setProducts] = useState<Product[]>(initial);
+  /** 올린 횟수. 바뀌면 상품 찾기를 새로 만들어 검색어와 찾은 상품을 비웁니다. */
+  const [uploads, setUploads] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
   const { busy, error, run } = useAction();
 
@@ -50,6 +52,7 @@ export function SnapForm({ initialProduct }: { initialProduct?: Product }) {
       // 이 화면은 숨은 채 남으므로 다음에 열 때 비어 있게 합니다.
       form.reset();
       setProducts(initial);
+      setUploads((count) => count + 1);
       setPreview(null);
       router.push(`/snaps/${id}`);
     });
@@ -78,7 +81,7 @@ export function SnapForm({ initialProduct }: { initialProduct?: Product }) {
           <img src={preview} alt="고른 사진 미리 보기" className="mt-4 max-h-96 max-w-full bg-white object-contain" />
         )}
       </div>
-      <ProductPicker products={products} onChange={setProducts} />
+      <ProductPicker key={uploads} products={products} onChange={setProducts} />
       <label className="block font-semibold">
         내용 (선택)
         <textarea

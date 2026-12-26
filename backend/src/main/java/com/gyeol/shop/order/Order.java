@@ -5,6 +5,7 @@ import com.gyeol.shop.coupon.MemberCoupon;
 import com.gyeol.shop.member.Member;
 import com.gyeol.shop.product.ProductOption;
 import jakarta.persistence.*;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -174,7 +175,16 @@ public class Order {
         if (quantity == unrefunded) {
             return total - items.stream().flatMap(OrderItem::activeReturns).mapToLong(refunded).sum();
         }
-        return (long) item.getUnitPrice() * quantity * total / (totalPrice + usedPoints + discountPrice);
+        return share(total, (long) item.getUnitPrice() * quantity, totalPrice + usedPoints + discountPrice);
+    }
+
+    /** total * part / whole. 큰 주문은 곱한 값이 long을 넘으므로 BigInteger로 계산합니다. 0원 주문은 나눌 금액이 없어 0입니다. */
+    private static long share(long total, long part, long whole) {
+        if (whole == 0) {
+            return 0;
+        }
+        return BigInteger.valueOf(total).multiply(BigInteger.valueOf(part))
+                .divide(BigInteger.valueOf(whole)).longValueExact();
     }
 
     /**
@@ -189,7 +199,7 @@ public class Order {
                 .filter(r -> r.getStatus() == ReturnStatus.COMPLETED).toList();
         long paid = totalPrice - returns.stream().mapToLong(OrderReturn::getRefundPrice).sum();
         long revoked = returns.stream().mapToLong(OrderReturn::getRevokedPoints).sum();
-        completed.setRevokedPoints(rewardPoints - revoked - rewardPoints * paid / totalPrice);
+        completed.setRevokedPoints(rewardPoints - revoked - share(rewardPoints, paid, totalPrice));
         return completed.getRevokedPoints();
     }
 

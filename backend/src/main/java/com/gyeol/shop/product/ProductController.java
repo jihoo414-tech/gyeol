@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -55,18 +56,20 @@ public class ProductController {
                                              @RequestParam(required = false) SubCategory subCategory,
                                              @RequestParam(defaultValue = "") String q,
                                              @RequestParam(defaultValue = "") List<Long> brandId,
-                                             @RequestParam(defaultValue = "") List<String> sizes,
                                              @RequestParam(defaultValue = "0") int minPrice,
                                              @RequestParam(defaultValue = "" + Integer.MAX_VALUE) int maxPrice,
                                              @RequestParam(defaultValue = "POPULAR") ProductSort sort,
                                              @RequestParam(defaultValue = "0") int page,
-                                             @RequestParam(defaultValue = "20") int size) {
+                                             @RequestParam(defaultValue = "20") int size,
+                                             @RequestParam MultiValueMap<String, String> params) {
         if (page < 0 || size < 1 || size > 60) {
             throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
         }
         if (minPrice < 0 || minPrice > maxPrice) {
             throw ApiException.badRequest("가격 범위가 올바르지 않습니다.");
         }
+        // List<String>으로 받으면 Spring이 "S,M" 같은 사이즈 하나를 쉼표에서 나누므로 원래 값을 그대로 읽습니다.
+        var sizes = params.getOrDefault("sizes", List.of()).stream().filter(s -> !s.isBlank()).toList();
         var pageable = PageRequest.of(page, size, sort.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
         return PageResponse.from(productRepository
                 .search(category, subCategory, toPattern(q), brandId, sizes, minPrice, maxPrice, pageable)

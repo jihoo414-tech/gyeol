@@ -21,12 +21,12 @@ public class CartController {
     public record AddRequest(
             @NotNull(message = "옵션을 선택해 주세요.") Long optionId,
             @Min(value = 1, message = "수량은 1개 이상이어야 합니다.")
-            @Max(value = 99, message = "한 번에 99개까지 담을 수 있습니다.") int quantity) {
+            @Max(value = CartService.MAX_QUANTITY, message = "한 번에 99개까지 담을 수 있습니다.") int quantity) {
     }
 
     public record QuantityRequest(
             @Min(value = 1, message = "수량은 1개 이상이어야 합니다.")
-            @Max(value = 99, message = "수량은 99개까지 가능합니다.") int quantity) {
+            @Max(value = CartService.MAX_QUANTITY, message = "수량은 99개까지 가능합니다.") int quantity) {
     }
 
     @GetMapping

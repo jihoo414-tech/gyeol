@@ -26,8 +26,11 @@ public class AdminAccount implements ApplicationRunner {
         if (settings.email() == null || settings.email().isBlank()) {
             return;
         }
-        if (settings.password() == null || settings.password().length() < 8) {
+        if (settings.password() == null || settings.password().isBlank() || settings.password().length() < 8) {
             throw new IllegalStateException("ADMIN_PASSWORD는 8자 이상이어야 합니다.");
+        }
+        if (MemberService.isPasswordTooLong(settings.password())) {
+            throw new IllegalStateException("ADMIN_PASSWORD가 너무 깁니다. 한글로만 쓰면 24자까지 쓸 수 있습니다.");
         }
         memberService.createAdmin(settings.email(), settings.password());
     }

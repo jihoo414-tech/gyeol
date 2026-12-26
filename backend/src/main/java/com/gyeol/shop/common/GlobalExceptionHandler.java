@@ -1,5 +1,6 @@
 package com.gyeol.shop.common;
 
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -30,6 +31,13 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     ErrorResponse handleUnreadable(Exception e) {
         return new ErrorResponse("요청 형식이 올바르지 않습니다.");
+    }
+
+    /** 같은 데이터를 바꾸는 요청이 겹쳐 DB가 한쪽을 되돌린 경우입니다. 바뀐 것이 없으므로 다시 시도하면 됩니다. */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ErrorResponse handleConcurrency(ConcurrencyFailureException e) {
+        return new ErrorResponse("다른 요청과 겹쳤습니다. 다시 시도해 주세요.");
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
