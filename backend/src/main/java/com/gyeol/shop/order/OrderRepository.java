@@ -28,6 +28,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByItemsImageId(String imageId);
 
+    /** since부터 산 수량. 취소한 주문과 반품이 완료된 수량은 뺍니다. */
+    @Query("""
+            select coalesce(sum(i.quantity - i.returnedQuantity), 0) from OrderItem i
+            where i.order.member.id = :memberId and i.productId = :productId
+              and i.order.status <> OrderStatus.CANCELED and i.order.orderedAt >= :since
+            """)
+    long countBought(Long memberId, Long productId, Instant since);
+
     /** 취소를 두 번 누르거나 취소와 배송 시작이 겹쳐도 하나만 되도록 주문 행을 잠급니다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id and o.member.id = :memberId")

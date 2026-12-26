@@ -50,6 +50,9 @@ export const SORTS = [
   { value: "PRICE_DESC", label: "높은 가격순" },
 ] as const;
 
+/** 한정 발매 정보. opened는 서버가 응답할 때 판매를 시작했는지입니다. */
+export type Release = { opensAt: string; limitPerMember: number; opened: boolean };
+
 export type Product = {
   id: number;
   brandId: number;
@@ -66,6 +69,8 @@ export type Product = {
   /** 리뷰가 없으면 null */
   averageRating: number | null;
   reviewCount: number;
+  /** 한정 발매가 아니면 null */
+  release: Release | null;
 };
 
 export const imageSrc = (imageId: string) => `/api/images/${imageId}`;
@@ -109,6 +114,7 @@ export type CartLine = {
   unitPrice: number;
   quantity: number;
   stock: number;
+  release: Release | null;
 };
 
 export type Address = { id: number; receiverName: string; phone: string; address: string; isDefault: boolean };
@@ -177,7 +183,7 @@ export type AdminReturn = {
 };
 
 /** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
-export type OrderItem = Omit<CartLine, "stock"> & { returnableQuantity: number; returns: ReturnInfo[] };
+export type OrderItem = Omit<CartLine, "stock" | "release"> & { returnableQuantity: number; returns: ReturnInfo[] };
 
 export type Order = {
   id: number;
@@ -225,6 +231,27 @@ export type MyGrade = {
   purchasePrice: number;
   periodMonths: number;
   tiers: { grade: MemberGrade; label: string; minPurchasePrice: number; pointRate: number }[];
+};
+
+/** 볼 수 없는 비밀글이면 content와 answer가 null입니다. */
+export type Question = {
+  id: number;
+  content: string | null;
+  secret: boolean;
+  author: string;
+  createdAt: string;
+  answered: boolean;
+  answer: string | null;
+  answeredAt: string | null;
+  mine: boolean;
+};
+
+export type ProductQuestion = {
+  question: Question;
+  productId: number;
+  brand: string;
+  productName: string;
+  onSale: boolean;
 };
 
 /** restockedAt이 null이면 아직 재고를 기다리는 중입니다. */
@@ -298,6 +325,42 @@ export type AdminProduct = { product: Product; onSale: boolean; totalStock: numb
 export type AdminProductDetail = ProductDetail & { onSale: boolean };
 
 export type AdminCoupon = { coupon: Coupon; totalQuantity: number; issuedQuantity: number; expired: boolean };
+
+export type DailySales = { date: string; netSales: number; orderCount: number };
+
+/** productAmount - couponDiscount - usedPoints = paid, paid - refunded = netSales. 취소한 주문은 canceled 값에만 들어갑니다. */
+export type SalesReport = {
+  from: string;
+  to: string;
+  summary: {
+    productAmount: number;
+    couponDiscount: number;
+    usedPoints: number;
+    paid: number;
+    refunded: number;
+    netSales: number;
+    orderCount: number;
+    canceledCount: number;
+    canceledAmount: number;
+  };
+  returns: { delivered: number; returned: number };
+  daily: DailySales[];
+  topProducts: {
+    productId: number;
+    brand: string;
+    name: string;
+    sold: number;
+    returned: number;
+    amount: number;
+  }[];
+};
+
+export type StockGroup = {
+  total: number;
+  options: { productId: number; brand: string; name: string; size: string; stock: number }[];
+};
+
+export type StockReport = { lowStockLimit: number; low: StockGroup; soldOut: StockGroup };
 
 export const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 

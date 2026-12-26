@@ -16,7 +16,8 @@ export async function signUp(page: Page, next = "/") {
 export async function openProduct(page: Page, name: string) {
   await page.goto(`/products?q=${encodeURIComponent(name)}`);
   await page.getByRole("main").getByRole("link", { name }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  // 검색 결과 화면의 제목에도 상품 이름이 들어 있어 정확히 같은 제목을 기다립니다.
+  await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
 }
 
 /** 사이즈가 하나뿐인 상품을 장바구니에 담고 장바구니로 갑니다. */

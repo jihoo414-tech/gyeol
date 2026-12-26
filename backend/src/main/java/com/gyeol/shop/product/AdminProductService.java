@@ -71,6 +71,11 @@ public class AdminProductService {
     }
 
     public Long create(ProductForm form, List<NewOption> options) {
+        return create(form, options, null);
+    }
+
+    /** 한정 발매가 아니면 release는 null입니다. */
+    public Long create(ProductForm form, List<NewOption> options, LimitedRelease release) {
         var sizes = new HashSet<String>();
         for (NewOption option : options) {
             if (!sizes.add(option.size().strip().toLowerCase(Locale.ROOT))) {
@@ -81,6 +86,7 @@ public class AdminProductService {
                 .subCategory(form.subCategory()).description(form.description().strip())
                 .listPrice(form.listPrice()).discountRate(form.discountRate()).colorHex(form.colorHex())
                 .createdAt(Instant.now()).build();
+        product.setRelease(release);
         options.forEach(option -> product.addOption(option.size().strip(), option.stock()));
         return productRepository.save(product).getId();
     }
@@ -97,6 +103,11 @@ public class AdminProductService {
         optionRepository.findAllForUpdate(optionIds);
         product.setOnSale(onSale);
         restockAlertRepository.markRestocked(optionIds, Instant.now());
+    }
+
+    /** null을 넘기면 일반 상품으로 되돌립니다. */
+    public void changeRelease(Long id, LimitedRelease release) {
+        find(id).setRelease(release);
     }
 
     public void addOption(Long id, String size, int stock) {

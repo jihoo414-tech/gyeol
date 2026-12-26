@@ -5,9 +5,27 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { api, ApiError, errorMessage } from "@/lib/client-api";
-import type { ProductOption, RestockAlert } from "@/lib/types";
+import { orderDate, type ProductOption, type Release, type RestockAlert } from "@/lib/types";
 
-export function BuyBox({ productId, options }: { productId: number; options: ProductOption[] }) {
+type Props = { productId: number; options: ProductOption[]; release: Release | null };
+
+/** 화면을 열어 둔 채 발매 시각이 되면 새로고침하지 않아도 true로 바뀝니다. 실제 판매 시각은 서버가 지킵니다. */
+function useOpened(release: Release | null) {
+  const [passed, setPassed] = useState(false);
+  const opensAt = release && !release.opened ? release.opensAt : null;
+  useEffect(() => {
+    if (!opensAt) return;
+    const timer = setInterval(() => {
+      if (Date.now() < Date.parse(opensAt)) return;
+      setPassed(true);
+      clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [opensAt]);
+  return opensAt === null || passed;
+}
+
+export function BuyBox({ productId, options, release }: Props) {
   const router = useRouter();
   const { member, refresh } = useSession();
   const memberId = member?.id;
@@ -16,6 +34,7 @@ export function BuyBox({ productId, options }: { productId: number; options: Pro
   const [result, setResult] = useState<{ ok: boolean; text: string; link?: { href: string; label: string } } | null>(null);
   const [waitingIds, setWaitingIds] = useState<ReadonlySet<number>>(new Set());
   const selected = options.find((o) => o.id === optionId);
+  const opened = useOpened(release);
   const soldOut = selected?.stock === 0;
   const hasSoldOut = options.some((o) => o.stock === 0);
   const waiting = soldOut && waitingIds.has(selected.id);
@@ -124,13 +143,19 @@ export function BuyBox({ productId, options }: { productId: number; options: Pro
             : `남은 수량 ${selected.stock}개`
           : hasSoldOut && "품절된 사이즈를 고르면 재입고 알림을 신청할 수 있습니다."}
       </p>
+      {release && (
+        <p className="mt-3 border border-line bg-white p-3">
+          <span className="font-semibold text-cobalt">한정 발매</span> {orderDate(release.opensAt)}부터, 한 사람당{" "}
+          {release.limitPerMember}개
+        </p>
+      )}
       {soldOut ? (
         <button type="button" className="btn mt-6 w-full" onClick={() => toggleAlert(selected)} disabled={busy}>
           {waiting ? "재입고 알림 신청 취소" : "재입고 알림 신청"}
         </button>
       ) : (
-        <button type="button" className="btn mt-6 w-full" onClick={add} disabled={busy}>
-          {busy ? "담는 중" : "장바구니 담기"}
+        <button type="button" className="btn mt-6 w-full" onClick={add} disabled={busy || !opened}>
+          {!opened ? "발매 전" : busy ? "담는 중" : "장바구니 담기"}
         </button>
       )}
       <p role="status" className={`mt-3 min-h-6 ${result?.ok ? "" : "text-alert"}`}>

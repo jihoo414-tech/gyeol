@@ -10,6 +10,8 @@ import com.gyeol.shop.member.MemberRepository;
 import com.gyeol.shop.point.PointService;
 import com.gyeol.shop.point.PointType;
 import com.gyeol.shop.product.Category;
+import com.gyeol.shop.product.LimitedRelease;
+import com.gyeol.shop.product.Product;
 import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
@@ -94,6 +96,9 @@ public class OrderService {
         }
         Member member = memberRepository.findForUpdate(memberId)
                 .orElseThrow(() -> ApiException.notFound("회원을 찾을 수 없습니다."));
+        // 사이즈가 다르면 재고 행도 달라서, 회원 행을 잠근 다음에 세야 같은 회원의 동시 주문이 제한을 넘지 않습니다.
+        options.values().stream().map(ProductOption::getProduct).distinct().forEach(product ->
+                requireRelease(memberId, product, soldByProduct.get(product.getId()), order.getOrderedAt()));
         order.usePoints(usedPoints, member.getPointBalance());
         order.setRewardPoints(pointService.rewardFor(memberId, order.getTotalPrice()));
         // 장바구니를 보는 사이 가격이 바뀌었다면 모르는 금액으로 결제하지 않게 막습니다.
@@ -105,6 +110,21 @@ public class OrderService {
         cartItemRepository.deleteAll(cartItems);
         soldByProduct.forEach(productRepository::changeSalesCount);
         return order.getId();
+    }
+
+    private void requireRelease(Long memberId, Product product, int quantity, Instant orderedAt) {
+        LimitedRelease release = product.getRelease();
+        if (release == null) {
+            return;
+        }
+        if (!release.isOpenedAt(orderedAt)) {
+            throw ApiException.conflict("아직 판매를 시작하지 않은 상품입니다: " + product.getName());
+        }
+        long bought = orderRepository.countBought(memberId, product.getId(), release.opensAt());
+        if (bought + quantity > release.limitPerMember()) {
+            throw ApiException.conflict("한 사람당 %d개까지 살 수 있는 상품입니다: %s. 이미 산 수량: %d개"
+                    .formatted(release.limitPerMember(), product.getName(), bought));
+        }
     }
 
     /** 재고, 쿠폰, 적립금, 판매량을 한 트랜잭션에서 되돌립니다. 잠그는 순서는 주문할 때와 같습니다. */

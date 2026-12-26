@@ -41,6 +41,8 @@ test("품절된 사이즈에 알림을 신청하면 재고가 들어왔을 때 �
   await page.goto("/");
   await expect(bell).toHaveText(/알림 1$/);
   await bell.click();
+  // 홈 화면의 최근 본 상품에도 같은 상품이 있어 알림 화면으로 바뀐 뒤에 찾습니다.
+  await expect(page.getByRole("heading", { level: 1, name: "재입고 알림" })).toBeVisible();
   await expect(row).toContainText("새 알림");
   await expect(row).toContainText("재입고됨, 남은 수량 2개");
   await expect(bell).toHaveText(/알림$/);

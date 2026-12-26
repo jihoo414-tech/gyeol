@@ -19,11 +19,13 @@ public class ProductController {
 
     public record ProductSummary(Long id, Long brandId, String brand, String name, Category category,
                                  SubCategory subCategory, int listPrice, int discountRate, int salePrice,
-                                 String colorHex, String imageId, Double averageRating, long reviewCount) {
+                                 String colorHex, String imageId, Double averageRating, long reviewCount,
+                                 ReleaseInfo release) {
         public static ProductSummary from(Product p) {
             return new ProductSummary(p.getId(), p.getBrand().getId(), p.getBrand().getName(), p.getName(),
                     p.getCategory(), p.getSubCategory(), p.getListPrice(), p.getDiscountRate(), p.getSalePrice(),
-                    p.getColorHex(), p.getMainImageId(), p.getAverageRating(), p.getReviewCount());
+                    p.getColorHex(), p.getMainImageId(), p.getAverageRating(), p.getReviewCount(),
+                    ReleaseInfo.from(p));
         }
     }
 

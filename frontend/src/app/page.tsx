@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Garment } from "@/components/garment";
 import { GridPlaceholder, ProductGrid } from "@/components/product-card";
+import { RecentShelf } from "@/components/recent-products";
 import { getProducts } from "@/lib/server-api";
 
 async function Shelf({ sort, size }: { sort: string; size: string }) {
@@ -56,6 +57,7 @@ export default function Home() {
             <Shelf sort="NEWEST" size="4" />
           </Suspense>
         </section>
+        <RecentShelf />
       </div>
     </>
   );

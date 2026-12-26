@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+import { openProduct, signUp } from "./helpers";
+
+test("본 상품이 최근 순서로 쌓이고 모두 지울 수 있다", async ({ page }) => {
+  await page.goto("/recent");
+  await expect(page.getByText("아직 본 상품이 없습니다.")).toBeVisible();
+
+  for (const name of ["반달 숄더백", "라운드 토 더비", "반달 숄더백"]) await openProduct(page, name);
+  const cards = page.getByRole("main").getByRole("listitem").filter({ visible: true });
+  await page.getByRole("link", { name: "최근 본 상품", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "최근 본 상품" })).toBeVisible();
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("반달 숄더백");
+  await expect(cards.last()).toContainText("라운드 토 더비");
+
+  await page.goto("/");
+  const shelf = page.getByRole("region", { name: "최근 본 상품" });
+  await expect(shelf.getByRole("listitem")).toHaveCount(2);
+  await shelf.getByRole("link", { name: "모두 보기" }).click();
+  await page.getByRole("button", { name: "모두 지우기" }).click();
+  await expect(page.getByText("아직 본 상품이 없습니다.").filter({ visible: true })).toBeVisible();
+});
+
+test("로그아웃하면 최근 본 상품이 지워진다", async ({ page }) => {
+  await signUp(page);
+  await openProduct(page, "반달 숄더백");
+  await page.goto("/recent");
+  await expect(page.getByRole("main").getByRole("link", { name: "반달 숄더백" })).toBeVisible();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("link", { name: "로그인", exact: true })).toBeVisible();
+  await page.goto("/recent");
+  await expect(page.getByText("아직 본 상품이 없습니다.")).toBeVisible();
+});
+
+test("상품 상세에서 비슷한 상품으로 이어서 본다", async ({ page }) => {
+  await openProduct(page, "브이넥 라이트 니트");
+  const similar = page.getByRole("region", { name: "비슷한 상품" });
+  // 분류가 같은 상의가 먼저 나오고, 보고 있는 상품은 나오지 않습니다.
+  await expect(similar.getByRole("listitem").first()).toBeVisible();
+  await expect(similar.getByRole("link", { name: "브이넥 라이트 니트" })).toHaveCount(0);
+  await similar.getByRole("link", { name: "헤비 저지 스웨트셔츠" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "헤비 저지 스웨트셔츠" })).toBeVisible();
+});

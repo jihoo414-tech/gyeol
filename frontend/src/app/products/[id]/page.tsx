@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { GarmentTile } from "@/components/garment";
 import { Price } from "@/components/product-card";
+import { RecordView } from "@/components/recent-products";
 import { WishButton } from "@/components/wish-button";
 import { getProduct } from "@/lib/server-api";
 import { CATEGORIES, SUB_CATEGORIES } from "@/lib/types";
 import { BuyBox } from "./buy-box";
 import { Gallery } from "./gallery";
+import { Questions } from "./questions";
 import { Reviews } from "./reviews";
+import { Similar } from "./similar";
 
 export default async function ProductPage({ params }: PageProps<"/products/[id]">) {
   const { id } = await params;
@@ -57,9 +61,14 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
           <WishButton product={product} />
         </div>
         <p className="mt-6 max-w-prose leading-relaxed">{description}</p>
-        <BuyBox productId={product.id} options={options} />
+        <BuyBox productId={product.id} options={options} release={product.release} />
       </div>
       <Reviews productId={product.id} />
+      <Questions productId={product.id} />
+      <Suspense>
+        <Similar productId={product.id} />
+      </Suspense>
+      <RecordView productId={product.id} />
     </article>
   );
 }
