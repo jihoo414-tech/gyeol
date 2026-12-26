@@ -84,6 +84,33 @@ test("구매한 상품에 리뷰를 쓰고 고치고 지운다", async ({ page }
   await expect(reviews.getByRole("heading", { name: "리뷰 쓰기" })).toBeVisible();
 });
 
+test("상품 카드에 별점이 나오고 리뷰를 별점순으로 본다", async ({ page, browser }) => {
+  const name = "롤탑 백팩";
+  // 다른 테스트가 리뷰를 쓰지 않는 상품에 두 회원이 서로 다른 별점을 남깁니다.
+  const other = await browser.newPage();
+  for (const [visitor, rating] of [[other, "5점"], [page, "2점"]] as const) {
+    await signUp(visitor);
+    await addToCart(visitor, name);
+    await placeOrder(visitor);
+    await visitor.getByRole("link", { name: `${name} 리뷰 쓰기` }).click();
+    const form = visitor.getByRole("region", { name: /^리뷰/ });
+    await form.getByText(rating, { exact: true }).click();
+    await form.getByLabel("내용").fill(`${rating} 드려요.`);
+    await form.getByRole("button", { name: "등록하기" }).click();
+    await expect(form.getByRole("heading", { name: "내가 쓴 리뷰" })).toBeVisible();
+  }
+  await other.close();
+
+  const reviews = page.getByRole("region", { name: /^리뷰/ });
+  await reviews.getByRole("button", { name: "별점 높은 순" }).click();
+  await expect(reviews.getByRole("listitem").first()).toContainText("5점 드려요.");
+  await reviews.getByRole("button", { name: "별점 낮은 순" }).click();
+  await expect(reviews.getByRole("listitem").first()).toContainText("2점 드려요.");
+
+  await page.goto(`/products?q=${encodeURIComponent(name)}`);
+  await expect(page.getByRole("main").getByRole("link", { name })).toContainText(/별점 \d\.\d · 리뷰 \d+/);
+});
+
 test("랭킹을 분류와 기간으로 나눠 본다", async ({ page }) => {
   await page.goto("/rankings");
   await page.getByRole("navigation", { name: "랭킹 분류" }).getByRole("link", { name: "신발" }).click();
