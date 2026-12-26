@@ -25,10 +25,19 @@ public class Member {
     @Column(nullable = false, length = 20)
     private Role role = Role.USER;
 
+    /** 적립금(원). 이미 쓴 적립금이 반품으로 취소되면 음수가 되고, 다시 쌓일 때 채워집니다. */
+    @Column(nullable = false)
+    private long pointBalance;
+
     public Member(String email, String passwordHash, String name) {
         this.email = email;
         this.passwordHash = passwordHash;
         this.name = name;
+    }
+
+    /** 회원 행을 잠그고 불러야 합니다. */
+    public void changePoints(long amount) {
+        pointBalance += amount;
     }
 
     static Member admin(String email, String passwordHash) {

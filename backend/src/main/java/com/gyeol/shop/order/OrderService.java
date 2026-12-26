@@ -5,11 +5,15 @@ import com.gyeol.shop.cart.CartItemRepository;
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.coupon.MemberCouponRepository;
+import com.gyeol.shop.member.Member;
 import com.gyeol.shop.member.MemberRepository;
+import com.gyeol.shop.point.PointService;
+import com.gyeol.shop.point.PointType;
 import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.product.StockService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -33,33 +37,38 @@ public class OrderService {
     private final CartItemRepository cartItemRepository;
     private final ProductOptionRepository optionRepository;
     private final ProductRepository productRepository;
+    private final StockService stockService;
     private final MemberRepository memberRepository;
     private final MemberCouponRepository memberCouponRepository;
+    private final PointService pointService;
 
-    /** returnableQuantity는 지금 반품을 신청할 수 있는 수량입니다. */
+    /** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. */
     public record OrderLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
-                            String size, int unitPrice, int quantity, int returnableQuantity,
+                            String imageId, String size, int unitPrice, int quantity, int returnableQuantity,
                             List<ReturnService.ReturnResponse> returns) {
     }
 
+    /** rewardPoints는 배송이 끝나면 쌓이는 적립금입니다. */
     public record OrderResponse(Long id, OrderStatus status, String receiverName, String phone, String address,
-                                long totalPrice, long discountPrice, String couponName, Instant orderedAt,
+                                long totalPrice, long discountPrice, String couponName, long usedPoints,
+                                long rewardPoints, Instant orderedAt,
                                 Instant returnableUntil, List<OrderLine> items) {
         static OrderResponse from(Order o) {
             return new OrderResponse(o.getId(), o.getStatus(), o.getReceiverName(), o.getPhone(), o.getAddress(),
-                    o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getOrderedAt(), o.getReturnableUntil(), o.getItems().stream()
+                    o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getUsedPoints(), o.getRewardPoints(),
+                    o.getOrderedAt(), o.getReturnableUntil(), o.getItems().stream()
                     .map(i -> new OrderLine(i.getId(), i.getProductId(), i.getBrandName(), i.getProductName(), i.getCategory(),
-                            i.getColorHex(), i.getSize(), i.getUnitPrice(), i.getQuantity(),
+                            i.getColorHex(), i.getImageId(), i.getSize(), i.getUnitPrice(), i.getQuantity(),
                             o.isReturnable() ? i.getUnreturnedQuantity() : 0,
                             i.getReturns().stream().map(ReturnService.ReturnResponse::from).toList()))
                     .toList());
         }
     }
 
-    /** 장바구니 상품을 주문합니다. 재고 차감, 쿠폰 사용, 주문 저장, 장바구니 비우기가 한 트랜잭션입니다. */
+    /** 장바구니 상품을 주문합니다. 재고 차감, 쿠폰과 적립금 사용, 주문 저장, 장바구니 비우기가 한 트랜잭션입니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long place(Long memberId, Set<Long> cartItemIds, String receiverName, String phone, String address,
-                      Long memberCouponId, Long expectedPrice) {
+                      Long memberCouponId, long usedPoints, Long expectedPrice) {
         List<CartItem> cartItems = cartItemRepository.findAllForUpdate(memberId, cartItemIds);
         if (cartItems.size() != cartItemIds.size()) {
             throw ApiException.conflict("장바구니가 변경되었습니다. 다시 확인해 주세요.");
@@ -83,17 +92,22 @@ public class OrderService {
             order.applyCoupon(memberCouponRepository.findForUpdate(memberCouponId, memberId)
                     .orElseThrow(() -> ApiException.notFound("쿠폰을 찾을 수 없습니다.")));
         }
+        Member member = memberRepository.findForUpdate(memberId)
+                .orElseThrow(() -> ApiException.notFound("회원을 찾을 수 없습니다."));
+        order.usePoints(usedPoints, member.getPointBalance());
+        order.setRewardPoints(pointService.rewardFor(order.getTotalPrice()));
         // 장바구니를 보는 사이 가격이 바뀌었다면 모르는 금액으로 결제하지 않게 막습니다.
         if (expectedPrice != null && expectedPrice != order.getTotalPrice()) {
             throw ApiException.conflict("상품 가격이 바뀌었습니다. 금액을 확인하고 다시 주문해 주세요.");
         }
         orderRepository.save(order);
+        pointService.changeByOrder(memberId, PointType.ORDER_USE, -usedPoints, order.getId());
         cartItemRepository.deleteAll(cartItems);
         soldByProduct.forEach(productRepository::changeSalesCount);
         return order.getId();
     }
 
-    /** 재고, 쿠폰, 판매량을 한 트랜잭션에서 되돌립니다. 잠그는 순서는 주문할 때와 같습니다. */
+    /** 재고, 쿠폰, 적립금, 판매량을 한 트랜잭션에서 되돌립니다. 잠그는 순서는 주문할 때와 같습니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(Long memberId, Long orderId) {
         Order order = orderRepository.findForUpdate(orderId, memberId).orElseThrow(OrderService::notFound);
@@ -107,8 +121,8 @@ public class OrderService {
                     .ifPresent(id -> quantities.put(id, item.getQuantity()));
             soldByProduct.merge(item.getProductId(), item.getQuantity(), Integer::sum);
         }
-        optionRepository.findAllForUpdate(quantities.keySet())
-                .forEach(option -> option.increaseStock(quantities.get(option.getId())));
+        stockService.restore(quantities);
+        pointService.changeByOrder(memberId, PointType.ORDER_REFUND, order.getUsedPoints(), orderId);
         soldByProduct.forEach((id, quantity) -> productRepository.changeSalesCount(id, -quantity));
     }
 
@@ -132,9 +146,17 @@ public class OrderService {
         return PageResponse.from(orderRepository.findAllByStatus(status, pageable).map(OrderResponse::from));
     }
 
-    @Transactional
+    /** 배송이 끝나면 구매 적립금과, 배송 전에 미리 쓴 리뷰의 적립금을 쌓습니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeStatus(Long orderId, OrderStatus next) {
-        orderRepository.findForUpdate(orderId).orElseThrow(OrderService::notFound).changeStatus(next);
+        Order order = orderRepository.findForUpdate(orderId).orElseThrow(OrderService::notFound);
+        order.changeStatus(next);
+        if (next == OrderStatus.DELIVERED) {
+            Long memberId = order.getMember().getId();
+            pointService.changeByOrder(memberId, PointType.ORDER_REWARD, order.getRewardPoints(), orderId);
+            order.getItems().stream().map(OrderItem::getProductId).distinct()
+                    .forEach(productId -> pointService.syncReviewReward(memberId, productId));
+        }
     }
 
     private static ApiException notFound() {

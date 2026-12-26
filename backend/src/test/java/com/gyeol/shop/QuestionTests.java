@@ -194,7 +194,7 @@ class QuestionTests {
 
     private Long product() {
         Brand brand = brandRepository.save(new Brand("테스트-" + UUID.randomUUID().toString().substring(0, 8)));
-        return productRepository.save(Product.builder().brand(brand).name("테스트 상품").category(Category.TOP)
+        return productRepository.save(Product.builder().brand(brand).name("테스트 상품").subCategory(SubCategory.TSHIRT)
                 .description("테스트").listPrice(10000).discountRate(10).colorHex("#000000")
                 .createdAt(Instant.now()).build()).getId();
     }

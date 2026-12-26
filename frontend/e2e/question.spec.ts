@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { openProduct, signUp } from "./helpers";
+import { openProduct, signInAsAdmin, signUp } from "./helpers";
 
 const PRODUCT = "라운드 토 더비";
 
@@ -16,10 +16,7 @@ test("비밀글로 문의하고 관리자가 답하면 쓴 사람만 답변을 �
   await expect(questions.getByRole("listitem").filter({ hasText: content })).toContainText("답변 대기");
 
   const admin = await browser.newPage();
-  await admin.goto("/login?next=/admin/questions");
-  await admin.getByLabel("이메일").fill("admin@example.com");
-  await admin.getByLabel("비밀번호").fill("admin-pass-1");
-  await admin.getByRole("main").getByRole("button", { name: "로그인" }).click();
+  await signInAsAdmin(admin, "/admin/questions");
   await expect(admin.getByRole("heading", { name: "문의 관리" })).toBeVisible();
   // 대기 목록은 오래된 것부터라 쌓인 문의가 많으면 뒤 페이지에 있습니다. 최신순인 전체에서 찾습니다.
   await admin.getByRole("button", { name: "전체" }).click();

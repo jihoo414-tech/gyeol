@@ -16,11 +16,17 @@ export async function api<T = void>(path: string, method = "GET", body?: unknown
     if (!csrfToken()) await fetch("/api/auth/me");
     headers["X-XSRF-TOKEN"] = decodeURIComponent(csrfToken() ?? "");
   }
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = body instanceof FormData;
+  // FormData는 브라우저가 구분자를 넣은 Content-Type을 직접 정합니다.
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
 
   let response: Response;
   try {
-    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined || isForm ? body : JSON.stringify(body),
+    });
   } catch {
     throw new ApiError(0, "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
   }
