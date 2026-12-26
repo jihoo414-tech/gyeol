@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     @EntityGraph(attributePaths = "member")
-    Page<Review> findByProductIdOrderByIdDesc(Long productId, Pageable pageable);
+    Page<Review> findByProductId(Long productId, Pageable pageable);
 
     @EntityGraph(attributePaths = "member")
     Optional<Review> findByMemberIdAndProductId(Long memberId, Long productId);

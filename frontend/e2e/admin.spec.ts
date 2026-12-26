@@ -147,3 +147,53 @@ test("관리자가 올린 사진이 상점과 주문 내역에 보인다", async
   await placeOrder(page);
   await expectDrawn(main.locator("li img").filter({ visible: true }));
 });
+
+test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 보인다", async ({ page, browser }) => {
+  const name = "데일리 캔버스 토트";
+  await signUp(page);
+  await addToCart(page, name);
+  await placeOrder(page);
+  const orderId = page.url().split("/").pop();
+  const requestButton = page.getByRole("button", { name: `${name} 반품 신청` });
+  await expect(requestButton).toHaveCount(0);
+
+  const admin = await browser.newPage();
+  admin.on("dialog", (dialog) => dialog.accept());
+  await signInAsAdmin(admin, "/admin/orders");
+  const order = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
+    await order.getByRole("button", { name: step }).click();
+  }
+  await expect(order).toContainText("배송 완료");
+
+  async function requestReturn(reason: string) {
+    await page.reload();
+    await requestButton.click();
+    await page.getByLabel("반품 사유").selectOption({ label: reason });
+    await page.getByRole("button", { name: "신청하기" }).click();
+  }
+  const history = page.getByRole("list", { name: `${name} 반품 내역` }).getByRole("listitem");
+  const row = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+
+  await requestReturn("단순 변심");
+  await expect(history).toContainText("반품 신청됨");
+  await expect(requestButton).toHaveCount(0);
+  await admin.goto("/admin/returns");
+  await row.getByRole("button", { name: "거절", exact: true }).click();
+  await row.getByLabel("거절 사유").fill("사용한 흔적이 있습니다.");
+  await row.getByRole("button", { name: "거절하기" }).click();
+  await expect(row).toHaveCount(0);
+
+  await requestReturn("상품 불량");
+  await expect(history.first()).toContainText("거절 사유: 사용한 흔적이 있습니다.");
+  await expect(history.last()).toContainText("반품 신청됨");
+  await admin.reload();
+  await row.getByRole("button", { name: "반품 완료" }).click();
+  await expect(admin.getByRole("status").filter({ hasText: "완료했습니다" })).toBeVisible();
+  await admin.close();
+
+  await page.reload();
+  await expect(history.last()).toContainText("환불 금액");
+  await page.getByRole("link", { name: "주문 내역 보기" }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /배송 완료, 반품 완료/ })).toBeVisible();
+});

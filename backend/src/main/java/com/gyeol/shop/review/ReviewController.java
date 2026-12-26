@@ -39,8 +39,10 @@ public class ReviewController {
 
     /** 로그인하지 않아도 볼 수 있습니다. */
     @GetMapping("/products/{productId}/reviews")
-    public ReviewService.ProductReviews list(@PathVariable Long productId, @RequestParam(defaultValue = "0") int page) {
-        return reviewService.list(productId, page);
+    public ReviewService.ProductReviews list(@PathVariable Long productId,
+                                             @RequestParam(defaultValue = "NEWEST") ReviewSort sort,
+                                             @RequestParam(defaultValue = "0") int page) {
+        return reviewService.list(productId, sort, page);
     }
 
     @GetMapping("/reviews/mine")

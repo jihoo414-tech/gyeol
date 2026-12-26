@@ -26,6 +26,9 @@ export type Product = {
   colorHex: string;
   /** 대표 사진. 없으면 분류별 그림을 보여 줍니다. */
   imageId: string | null;
+  /** 리뷰가 없으면 null */
+  averageRating: number | null;
+  reviewCount: number;
 };
 
 export const imageSrc = (imageId: string) => `/api/images/${imageId}`;
@@ -57,6 +60,8 @@ export type CartLine = {
   stock: number;
 };
 
+export type Address = { id: number; receiverName: string; phone: string; address: string; isDefault: boolean };
+
 export const ORDER_STATUS = {
   PAID: "결제 완료",
   PREPARING: "배송 준비 중",
@@ -70,6 +75,48 @@ export type OrderStatus = keyof typeof ORDER_STATUS;
 /** 취소를 뺀 진행 순서 */
 export const SHIPPING_STEPS: OrderStatus[] = ["PAID", "PREPARING", "SHIPPING", "DELIVERED"];
 
+export const RETURN_STATUS = {
+  REQUESTED: "반품 신청됨",
+  COMPLETED: "반품 완료",
+  REJECTED: "반품 거절",
+} as const;
+
+export type ReturnStatus = keyof typeof RETURN_STATUS;
+
+export const RETURN_REASON = {
+  CHANGE_OF_MIND: "단순 변심",
+  SIZE: "사이즈가 맞지 않음",
+  DEFECT: "상품 불량",
+  WRONG_ITEM: "다른 상품이 배송됨",
+} as const;
+
+export type ReturnReason = keyof typeof RETURN_REASON;
+
+export type ReturnInfo = {
+  id: number;
+  status: ReturnStatus;
+  quantity: number;
+  reason: ReturnReason;
+  detail: string | null;
+  refundPrice: number;
+  rejectReason: string | null;
+  requestedAt: string;
+  processedAt: string | null;
+};
+
+export type AdminReturn = {
+  info: ReturnInfo;
+  orderId: number;
+  receiverName: string;
+  phone: string;
+  address: string;
+  productName: string;
+  size: string;
+};
+
+/** returnableQuantity는 지금 반품을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
+export type OrderItem = Omit<CartLine, "stock"> & { returnableQuantity: number; returns: ReturnInfo[] };
+
 export type Order = {
   id: number;
   status: OrderStatus;
@@ -80,10 +127,19 @@ export type Order = {
   discountPrice: number;
   couponName: string | null;
   orderedAt: string;
-  items: Omit<CartLine, "id" | "stock">[];
+  returnableUntil: string | null;
+  items: OrderItem[];
 };
 
 export type Review = { id: number; rating: number; content: string; author: string; createdAt: string };
+
+export const REVIEW_SORTS = [
+  { value: "NEWEST", label: "최신순" },
+  { value: "RATING_DESC", label: "별점 높은 순" },
+  { value: "RATING_ASC", label: "별점 낮은 순" },
+] as const;
+
+export type ReviewSort = (typeof REVIEW_SORTS)[number]["value"];
 
 export type ProductReviews = { averageRating: number | null; reviews: Page<Review> };
 

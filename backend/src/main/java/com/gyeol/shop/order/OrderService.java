@@ -36,17 +36,22 @@ public class OrderService {
     private final MemberRepository memberRepository;
     private final MemberCouponRepository memberCouponRepository;
 
-    public record OrderLine(Long productId, String brand, String name, Category category, String colorHex,
-                            String imageId, String size, int unitPrice, int quantity) {
+    /** returnableQuantity는 지금 반품을 신청할 수 있는 수량입니다. */
+    public record OrderLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
+                            String imageId, String size, int unitPrice, int quantity, int returnableQuantity,
+                            List<ReturnService.ReturnResponse> returns) {
     }
 
     public record OrderResponse(Long id, OrderStatus status, String receiverName, String phone, String address,
-                                long totalPrice, long discountPrice, String couponName, Instant orderedAt, List<OrderLine> items) {
+                                long totalPrice, long discountPrice, String couponName, Instant orderedAt,
+                                Instant returnableUntil, List<OrderLine> items) {
         static OrderResponse from(Order o) {
             return new OrderResponse(o.getId(), o.getStatus(), o.getReceiverName(), o.getPhone(), o.getAddress(),
-                    o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getOrderedAt(), o.getItems().stream()
-                    .map(i -> new OrderLine(i.getProductId(), i.getBrandName(), i.getProductName(), i.getCategory(),
-                            i.getColorHex(), i.getImageId(), i.getSize(), i.getUnitPrice(), i.getQuantity()))
+                    o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getOrderedAt(), o.getReturnableUntil(), o.getItems().stream()
+                    .map(i -> new OrderLine(i.getId(), i.getProductId(), i.getBrandName(), i.getProductName(), i.getCategory(),
+                            i.getColorHex(), i.getImageId(), i.getSize(), i.getUnitPrice(), i.getQuantity(),
+                            o.isReturnable() ? i.getUnreturnedQuantity() : 0,
+                            i.getReturns().stream().map(ReturnService.ReturnResponse::from).toList()))
                     .toList());
         }
     }

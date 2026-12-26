@@ -14,6 +14,9 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         <Link href="/admin/orders" className="py-2 hover:text-cobalt">
           주문
         </Link>
+        <Link href="/admin/returns" className="py-2 hover:text-cobalt">
+          반품
+        </Link>
         <Link href="/admin/coupons" className="py-2 hover:text-cobalt">
           쿠폰
         </Link>

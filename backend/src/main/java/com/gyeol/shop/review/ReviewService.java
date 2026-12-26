@@ -41,12 +41,12 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
-    public ProductReviews list(Long productId, int page) {
+    public ProductReviews list(Long productId, ReviewSort sort, int page) {
         if (page < 0) {
             throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
         }
         requireProduct(productId);
-        var reviews = reviewRepository.findByProductIdOrderByIdDesc(productId, PageRequest.of(page, PAGE_SIZE));
+        var reviews = reviewRepository.findByProductId(productId, PageRequest.of(page, PAGE_SIZE, sort.getSort()));
         return new ProductReviews(reviewRepository.averageRating(productId),
                 PageResponse.from(reviews.map(ReviewResponse::from)));
     }

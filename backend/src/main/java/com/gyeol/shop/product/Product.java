@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.*;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Formula;
 
 @Entity
 @Getter
@@ -56,6 +57,14 @@ public class Product {
     @Setter
     @Column(nullable = false)
     private boolean onSale = true;
+
+    /** 저장하지 않고 조회할 때 셉니다. 리뷰를 쓰거나 지워도 따로 맞출 필요가 없습니다. */
+    @Formula("(select count(*) from review r where r.product_id = id)")
+    private long reviewCount;
+
+    /** 리뷰가 없으면 null입니다. */
+    @Formula("(select avg(r.rating) from review r where r.product_id = id)")
+    private Double averageRating;
 
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")

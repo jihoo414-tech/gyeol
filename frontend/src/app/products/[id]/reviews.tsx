@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LoadState } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { useSession } from "@/components/session";
 import { api, errorMessage } from "@/lib/client-api";
-import { orderDate, type MyReview, type ProductReviews, type Review } from "@/lib/types";
+import { orderDate, REVIEW_SORTS, type MyReview, type ProductReviews, type Review, type ReviewSort } from "@/lib/types";
 
 const RATINGS = [1, 2, 3, 4, 5];
 
@@ -23,18 +23,24 @@ export function Reviews({ productId }: { productId: number }) {
   const { member } = useSession();
   const memberId = member?.id;
   const [page, setPage] = useState(0);
+  const [sort, setSort] = useState<ReviewSort>("NEWEST");
+  const lastRequest = useRef(0);
   const [data, setData] = useState<ProductReviews>();
   const [mine, setMine] = useState<MyReview | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    // 정렬을 빠르게 바꾸면 응답 순서가 뒤바뀔 수 있어 마지막 요청의 결과만 씁니다.
+    const request = ++lastRequest.current;
     try {
-      setData(await api<ProductReviews>(`/api/products/${productId}/reviews?page=${page}`));
+      const next = await api<ProductReviews>(`/api/products/${productId}/reviews?sort=${sort}&page=${page}`);
+      if (request !== lastRequest.current) return;
+      setData(next);
       setError("");
     } catch (e) {
-      setError(errorMessage(e));
+      if (request === lastRequest.current) setError(errorMessage(e));
     }
-  }, [productId, page]);
+  }, [productId, sort, page]);
 
   const loadMine = useCallback(async () => {
     try {
@@ -86,6 +92,24 @@ export function Reviews({ productId }: { productId: number }) {
         <MyReviewBox key={mine.review?.id ?? "new"} productId={productId} review={mine.review} onChange={changed} />
       )}
 
+      {data && data.reviews.totalItems > 1 && (
+        <div role="group" aria-label="리뷰 정렬" className="mt-6 flex flex-wrap gap-x-5 text-sm">
+          {REVIEW_SORTS.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              aria-pressed={s.value === sort}
+              className="min-h-11 cursor-pointer text-muted hover:text-cobalt aria-pressed:font-semibold aria-pressed:text-ink"
+              onClick={() => {
+                setSort(s.value);
+                setPage(0);
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
       {error && data && (
         <p role="alert" className="mt-4 text-alert">
           {error}
@@ -96,7 +120,7 @@ export function Reviews({ productId }: { productId: number }) {
       ) : data.reviews.totalItems === 0 ? (
         <p className="py-10 text-muted">아직 리뷰가 없습니다.</p>
       ) : (
-        <ul className="mt-6 border-t border-line">
+        <ul className={`border-t border-line ${data.reviews.totalItems > 1 ? "mt-2" : "mt-6"}`}>
           {data.reviews.items.map((review) => (
             <li key={review.id} className="border-b border-line py-5">
               <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">

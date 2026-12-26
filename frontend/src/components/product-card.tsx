@@ -18,6 +18,20 @@ export function Price({ product, large = false }: { product: Product; large?: bo
   );
 }
 
+/** 리뷰가 없으면 아무것도 보여 주지 않습니다. */
+function Rating({ product }: { product: Product }) {
+  if (product.averageRating === null) return null;
+  return (
+    <p className="mt-1 text-sm text-muted tabular-nums">
+      <span aria-hidden="true" className="text-cobalt">
+        ★{" "}
+      </span>
+      <span className="sr-only">별점 </span>
+      {product.averageRating.toFixed(1)} · 리뷰 {product.reviewCount.toLocaleString("ko-KR")}
+    </p>
+  );
+}
+
 /** sold를 넘기면 순위와 기간 판매량을 함께 보여 줍니다. */
 export function ProductGrid({ products, sold }: { products: Product[]; sold?: number[] }) {
   return (
@@ -44,6 +58,7 @@ export function ProductGrid({ products, sold }: { products: Product[]; sold?: nu
             <p className="mt-3 text-sm text-muted">{product.brand}</p>
             <p className="mb-1 underline-offset-4 group-hover:underline">{product.name}</p>
             <Price product={product} />
+            <Rating product={product} />
             {sold && sold[index] > 0 && <p className="mt-1 text-sm text-muted">{sold[index]}개 판매</p>}
           </Link>
           <WishButton product={product} className="absolute top-1 right-1" />
