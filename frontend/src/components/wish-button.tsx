@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ApiError, errorMessage } from "@/lib/client-api";
+import { errorMessage, loginHref, needsLogin } from "@/lib/client-api";
 import type { Product } from "@/lib/types";
+import { ErrorText } from "./error-text";
 import { useSession } from "./session";
 
 export function WishButton({ product, className = "" }: { product: Product; className?: string }) {
@@ -19,12 +20,8 @@ export function WishButton({ product, className = "" }: { product: Product; clas
     try {
       await setWished(product.id, !wished);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        const here = window.location.pathname + window.location.search;
-        router.push(`/login?next=${encodeURIComponent(here)}`);
-      } else {
-        setError(errorMessage(e));
-      }
+      if (needsLogin(e)) router.push(loginHref());
+      else setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -50,11 +47,7 @@ export function WishButton({ product, className = "" }: { product: Product; clas
           />
         </svg>
       </button>
-      {error && (
-        <p role="alert" className="bg-white px-2 py-1 text-sm text-alert">
-          {error}
-        </p>
-      )}
+      <ErrorText className="bg-white px-2 py-1 text-sm">{error}</ErrorText>
     </div>
   );
 }

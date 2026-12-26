@@ -1,23 +1,24 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ErrorText } from "@/components/error-text";
+import { FilterButtons } from "@/components/filter-buttons";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
+import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
+import { koreanDateTime, won } from "@/lib/format";
 import {
-  orderDate,
   RETURN_REASON,
   RETURN_STATUS,
   returnKind,
   returnStatus,
-  won,
   type AdminReturn,
   type Page,
   type ReturnInfo,
   type ReturnStatus,
 } from "@/lib/types";
 import { ResultText } from "../result-text";
-import { useAction } from "../use-action";
 
 const FILTERS: { value: ReturnStatus | ""; label: string }[] = [
   { value: "", label: "전체" },
@@ -67,28 +68,17 @@ export function ReturnAdmin() {
       <h1 className="font-display text-4xl font-bold">반품·교환 관리</h1>
       <p className="mt-3 text-muted">완료하면 단순 변심과 사이즈 사유만 재고로 돌아갑니다. 교환해서 보낼 사이즈의 재고는 신청할 때 이미 뺐고,
         거절하면 되돌립니다.</p>
-      <div role="group" aria-label="처리 상태" className="mt-6 flex flex-wrap gap-x-5 text-sm">
-        {FILTERS.map((filter) => (
-          <button
-            key={filter.value}
-            type="button"
-            aria-pressed={filter.value === status}
-            onClick={() => {
-              setStatus(filter.value);
-              setPage(0);
-            }}
-            className="min-h-11 cursor-pointer text-muted hover:text-cobalt aria-pressed:font-semibold aria-pressed:text-ink"
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
+      <FilterButtons
+        label="처리 상태"
+        items={FILTERS}
+        value={status}
+        onChange={(next) => {
+          setStatus(next);
+          setPage(0);
+        }}
+      />
       <ResultText result={result} />
-      {error && data && (
-        <p role="alert" className="text-alert">
-          {error}
-        </p>
-      )}
+      {data && <ErrorText>{error}</ErrorText>}
       {!data ? (
         <LoadState error={error} />
       ) : data.items.length === 0 ? (
@@ -101,7 +91,7 @@ export function ReturnAdmin() {
               <li key={info.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line py-5">
                 <div className="min-w-60 flex-1">
                   <p className="text-sm text-muted">
-                    {returnKind(info)} {info.id}, 주문 {item.orderId}, {orderDate(info.requestedAt)}
+                    {returnKind(info)} {info.id}, 주문 {item.orderId}, {koreanDateTime(info.requestedAt)}
                   </p>
                   <p>
                     {item.productName}{" "}

@@ -30,4 +30,12 @@ body {
   .field {
     @apply mt-1.5 block h-12 w-full border border-line bg-white px-3 text-base;
   }
+  /* 밑줄 있는 글자 버튼. 누를 때 색은 쓰는 곳에서 정합니다. */
+  .text-btn {
+    @apply min-h-11 cursor-pointer text-sm underline underline-offset-4;
+  }
+  /* 분류, 정렬처럼 여럿 중 지금 보는 것을 표시하는 링크 */
+  .tab {
+    @apply py-2 text-muted hover:text-cobalt aria-[current]:font-semibold aria-[current]:text-ink;
+  }
 }

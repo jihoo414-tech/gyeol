@@ -46,6 +46,12 @@ export async function api<T = void>(path: string, method = "GET", body?: unknown
 export const errorMessage = (error: unknown) =>
   error instanceof ApiError ? error.message : "알 수 없는 문제가 생겼습니다. 다시 시도해 주세요.";
 
+export const needsLogin = (error: unknown) => error instanceof ApiError && error.status === 401;
+
+/** 로그인하면 지금 보는 화면으로 돌아오는 로그인 주소. 브라우저에서만 부릅니다. */
+export const loginHref = () =>
+  `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+
 /** 로그인 후 돌아갈 주소. 다른 사이트로 보내는 값은 무시합니다. */
 export function nextPath() {
   const next = new URLSearchParams(window.location.search).get("next") ?? "/";

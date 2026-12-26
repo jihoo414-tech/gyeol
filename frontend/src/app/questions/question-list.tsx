@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ErrorText } from "@/components/error-text";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { QuestionContent } from "@/components/question-content";
@@ -17,11 +18,7 @@ export function QuestionList() {
   }
   return (
     <>
-      {error && (
-        <p role="alert" className="mt-4 text-alert">
-          {error}
-        </p>
-      )}
+      <ErrorText className="mt-4">{error}</ErrorText>
       <ul className="mt-8 border-t border-ink">
         {data.items.map((item) => (
           <li key={item.question.id} className="border-b border-line py-5">

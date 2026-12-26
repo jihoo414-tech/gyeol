@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { ErrorText } from "@/components/error-text";
 import { LoadState, useMemberData } from "@/components/member-data";
-import { won, type SalesReport } from "@/lib/types";
+import { won } from "@/lib/format";
+import type { SalesReport } from "@/lib/types";
 import { SalesChart } from "./sales-chart";
 import { StockAlert } from "./stock-alert";
 
@@ -67,11 +69,7 @@ export function SalesDashboard() {
           <button className="btn">조회</button>
         </form>
       </div>
-      {error && data && (
-        <p role="alert" className="mt-4 text-alert">
-          {error}
-        </p>
-      )}
+      {data && <ErrorText className="mt-4">{error}</ErrorText>}
       {!data ? (
         <LoadState error={error} />
       ) : (

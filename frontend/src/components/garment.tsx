@@ -1,6 +1,6 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { imageSrc, type Category } from "@/lib/types";
+import { imageSrc, type Category, type Product } from "@/lib/types";
 
 /** 직물의 결을 흉내 낸 무늬 네 가지 */
 const WEAVES: { size: number; path: string }[] = [
@@ -78,15 +78,11 @@ export function Garment({
 
 /** 사진이 있으면 사진을, 없으면 색을 입힌 그림을 보여 줍니다. 옆에 상품 이름이 함께 있는 자리에만 씁니다. */
 export function GarmentTile({
-  imageId,
+  product: { id, category, colorHex, imageId },
   sizes,
   className = "",
-  ...garment
 }: {
-  category: Category;
-  color: string;
-  seed: number;
-  imageId?: string | null;
+  product: Pick<Product, "id" | "category" | "colorHex" | "imageId">;
   /** 화면에 보이는 너비. next/image의 sizes와 같습니다. */
   sizes: string;
   className?: string;
@@ -101,9 +97,9 @@ export function GarmentTile({
   return (
     <div
       className={`grid place-items-center overflow-hidden ${className}`}
-      style={{ background: `color-mix(in oklab, ${garment.color} 16%, white)` }}
+      style={{ background: `color-mix(in oklab, ${colorHex} 16%, white)` }}
     >
-      <Garment {...garment} className="h-[82%] w-[82%]" />
+      <Garment category={category} color={colorHex} seed={id} className="h-[82%] w-[82%]" />
     </div>
   );
 }

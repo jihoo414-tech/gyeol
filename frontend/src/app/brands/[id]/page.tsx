@@ -8,8 +8,6 @@ import { CATEGORIES } from "@/lib/types";
 
 export const metadata: Metadata = { title: "브랜드 상품" };
 
-const tab = "py-2 text-muted hover:text-cobalt aria-[current]:font-semibold aria-[current]:text-ink";
-
 export default async function BrandPage({ params, searchParams }: PageProps<"/brands/[id]">) {
   const { id } = await params;
   const brand = /^\d{1,18}$/.test(id) ? await getBrand(id) : null;
@@ -28,7 +26,7 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
         <Link
           href={catalogHref(path, catalog, { category: undefined, subCategory: undefined, sizes: [] })}
           aria-current={catalog.category ? undefined : "true"}
-          className={tab}
+          className="tab"
         >
           전체
         </Link>
@@ -37,7 +35,7 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
             key={c.value}
             href={catalogHref(path, catalog, { category: c.value, subCategory: undefined, sizes: [] })}
             aria-current={c.value === catalog.category ? "true" : undefined}
-            className={tab}
+            className="tab"
           >
             {c.label}
           </Link>

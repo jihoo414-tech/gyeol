@@ -26,13 +26,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
       {imageIds.length > 0 ? (
         <Gallery name={product.name} imageIds={imageIds} />
       ) : (
-        <GarmentTile
-          category={product.category}
-          color={product.colorHex}
-          seed={product.id}
-          sizes="100vw"
-          className="aspect-square md:aspect-[5/6]"
-        />
+        <GarmentTile product={product} sizes="100vw" className="aspect-square md:aspect-[5/6]" />
       )}
       <div className="md:pt-6">
         <nav aria-label="상품 위치" className="flex gap-2 text-sm text-muted">
@@ -61,7 +55,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
           <WishButton product={product} />
         </div>
         <p className="mt-6 max-w-prose leading-relaxed">{description}</p>
-        <BuyBox productId={product.id} options={options} release={product.release} />
+        <BuyBox options={options} release={product.release} />
       </div>
       <Reviews productId={product.id} />
       <Questions productId={product.id} />

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { EmptyList } from "@/components/empty-list";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { ProductGrid } from "@/components/product-card";
 import type { Product } from "@/lib/types";
@@ -9,15 +9,6 @@ import type { Product } from "@/lib/types";
 export function WishList() {
   const { data: products, error } = useMemberData<Product[]>("/api/wishes");
   if (!products) return <LoadState error={error} />;
-  if (products.length === 0) {
-    return (
-      <div className="py-8">
-        <p className="text-lg">아직 찜한 상품이 없습니다.</p>
-        <Link href="/products" className="btn mt-6">
-          상품 보러 가기
-        </Link>
-      </div>
-    );
-  }
+  if (products.length === 0) return <EmptyList text="아직 찜한 상품이 없습니다." />;
   return <ProductGrid products={products} />;
 }

@@ -23,6 +23,7 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -44,10 +45,10 @@ public class OrderService {
     private final MemberCouponRepository memberCouponRepository;
     private final PointService pointService;
 
-    /** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. */
+    /** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량이고, onSale은 상품을 지금도 파는지입니다. */
     public record OrderLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
-                            String imageId, String size, int unitPrice, int quantity, int returnableQuantity,
-                            List<ReturnService.ReturnResponse> returns) {
+                            String imageId, String size, int unitPrice, int quantity, boolean onSale,
+                            int returnableQuantity, List<ReturnService.ReturnResponse> returns) {
     }
 
     /** rewardPoints는 배송이 끝나면 쌓이는 적립금입니다. */
@@ -55,13 +56,13 @@ public class OrderService {
                                 long totalPrice, long discountPrice, String couponName, long usedPoints,
                                 long rewardPoints, Instant orderedAt,
                                 Instant returnableUntil, List<OrderLine> items) {
-        static OrderResponse from(Order o) {
+        static OrderResponse from(Order o, Set<Long> onSaleIds) {
             return new OrderResponse(o.getId(), o.getStatus(), o.getReceiverName(), o.getPhone(), o.getAddress(),
                     o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getUsedPoints(), o.getRewardPoints(),
                     o.getOrderedAt(), o.getReturnableUntil(), o.getItems().stream()
                     .map(i -> new OrderLine(i.getId(), i.getProductId(), i.getBrandName(), i.getProductName(), i.getCategory(),
                             i.getColorHex(), i.getImageId(), i.getSize(), i.getUnitPrice(), i.getQuantity(),
-                            o.isReturnable() ? i.getUnreturnedQuantity() : 0,
+                            onSaleIds.contains(i.getProductId()), o.isReturnable() ? i.getUnreturnedQuantity() : 0,
                             i.getReturns().stream().map(ReturnService.ReturnResponse::from).toList()))
                     .toList());
         }
@@ -148,13 +149,13 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderResponse> list(Long memberId) {
-        return orderRepository.findByMemberIdOrderByIdDesc(memberId).stream().map(OrderResponse::from).toList();
+        return toResponses(orderRepository.findByMemberIdOrderByIdDesc(memberId));
     }
 
     @Transactional(readOnly = true)
     public OrderResponse get(Long memberId, Long orderId) {
-        return orderRepository.findByIdAndMemberId(orderId, memberId).map(OrderResponse::from)
-                .orElseThrow(OrderService::notFound);
+        Order order = orderRepository.findByIdAndMemberId(orderId, memberId).orElseThrow(OrderService::notFound);
+        return toResponses(List.of(order)).getFirst();
     }
 
     @Transactional(readOnly = true)
@@ -163,7 +164,16 @@ public class OrderService {
             throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
         }
         var pageable = PageRequest.of(page, ADMIN_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
-        return PageResponse.from(orderRepository.findAllByStatus(status, pageable).map(OrderResponse::from));
+        var orders = orderRepository.findAllByStatus(status, pageable);
+        return PageResponse.from(new PageImpl<>(toResponses(orders.getContent()), pageable, orders.getTotalElements()));
+    }
+
+    /** 판매 중인지는 주문마다 묻지 않고 한 번에 확인합니다. */
+    private List<OrderResponse> toResponses(List<Order> orders) {
+        var productIds = orders.stream().flatMap(o -> o.getItems().stream()).map(OrderItem::getProductId)
+                .collect(Collectors.toSet());
+        var onSaleIds = productRepository.findOnSaleIds(productIds);
+        return orders.stream().map(order -> OrderResponse.from(order, onSaleIds)).toList();
     }
 
     /** 배송이 끝나면 구매 적립금과, 배송 전에 미리 쓴 리뷰의 적립금을 쌓습니다. */

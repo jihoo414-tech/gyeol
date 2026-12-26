@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { ErrorText } from "@/components/error-text";
 import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
-import { api, errorMessage } from "@/lib/client-api";
-import { ORDER_STATUS, orderDate, SHIPPING_STEPS, won, type Order, type OrderStatus } from "@/lib/types";
+import { useAction } from "@/components/use-action";
+import { api } from "@/lib/client-api";
+import { koreanDateTime, won } from "@/lib/format";
+import { ORDER_STATUS, SHIPPING_STEPS, type Order, type OrderStatus } from "@/lib/types";
 import { ItemReturns } from "./item-returns";
 
 const TITLES: Record<OrderStatus, string> = {
@@ -18,8 +20,7 @@ const TITLES: Record<OrderStatus, string> = {
 
 export function OrderDetail({ id }: { id: string }) {
   const { data: order, error, load } = useMemberData<Order>(`/api/orders/${id}`);
-  const [busy, setBusy] = useState(false);
-  const [cancelError, setCancelError] = useState("");
+  const { busy, error: cancelError, run } = useAction();
   if (!order) return <LoadState error={error} />;
   const canceled = order.status === "CANCELED";
   const canCancel = order.status === "PAID" || order.status === "PREPARING";
@@ -29,25 +30,22 @@ export function OrderDetail({ id }: { id: string }) {
   const refundPoints = refunds.reduce((sum, info) => sum + info.refundPoints, 0);
   const revokedPoints = refunds.reduce((sum, info) => sum + info.revokedPoints, 0);
 
-  async function cancel() {
+  function cancel() {
     if (!window.confirm("주문을 취소할까요? 취소하면 되돌릴 수 없습니다.")) return;
-    setBusy(true);
-    setCancelError("");
-    try {
-      await api(`/api/orders/${id}/cancel`, "POST");
-    } catch (e) {
-      setCancelError(errorMessage(e));
-    } finally {
-      await load();
-      setBusy(false);
-    }
+    void run(async () => {
+      try {
+        await api(`/api/orders/${id}/cancel`, "POST");
+      } finally {
+        await load();
+      }
+    });
   }
 
   return (
     <>
       <h1 className="font-display text-4xl font-bold">{TITLES[order.status]}</h1>
       <p className="mt-3 text-muted">
-        주문 번호 {order.id}, {orderDate(order.orderedAt)}
+        주문 번호 {order.id}, {koreanDateTime(order.orderedAt)}
       </p>
       {!canceled && (
         <ol aria-label="배송 단계" className="mt-8 grid grid-cols-4 gap-2 text-sm">
@@ -63,19 +61,12 @@ export function OrderDetail({ id }: { id: string }) {
         </ol>
       )}
       {order.returnableUntil && order.items.some((item) => item.returnableQuantity > 0) && (
-        <p className="mt-6 text-sm text-muted">{orderDate(order.returnableUntil)}까지 반품이나 교환을 신청할 수 있습니다.</p>
+        <p className="mt-6 text-sm text-muted">{koreanDateTime(order.returnableUntil)}까지 반품이나 교환을 신청할 수 있습니다.</p>
       )}
       <ul className="mt-8 border-t border-ink">
         {order.items.map((item) => (
           <li key={item.id} className="flex gap-4 border-b border-line py-5">
-            <GarmentTile
-              category={item.category}
-              color={item.colorHex}
-              seed={item.productId}
-              imageId={item.imageId}
-              sizes="80px"
-              className="h-24 w-20 shrink-0"
-            />
+            <GarmentTile product={{ ...item, id: item.productId }} sizes="80px" className="h-24 w-20 shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="flex justify-between gap-4">
                 <div className="min-w-0">
@@ -87,15 +78,18 @@ export function OrderDetail({ id }: { id: string }) {
                 </div>
                 <p className="shrink-0 font-semibold">{won(item.unitPrice * item.quantity)}</p>
               </div>
-              {!canceled && (
-                <Link
-                  href={`/products/${item.productId}#reviews`}
-                  aria-label={`${item.name} 리뷰 쓰기`}
-                  className="inline-block py-2 text-sm underline underline-offset-4 hover:text-cobalt"
-                >
-                  리뷰 쓰기
-                </Link>
-              )}
+              {!canceled &&
+                (item.onSale ? (
+                  <Link
+                    href={`/products/${item.productId}#reviews`}
+                    aria-label={`${item.name} 리뷰 쓰기`}
+                    className="inline-block py-2 text-sm underline underline-offset-4 hover:text-cobalt"
+                  >
+                    리뷰 쓰기
+                  </Link>
+                ) : (
+                  <p className="py-2 text-sm text-muted">판매를 멈춘 상품이라 리뷰를 쓸 수 없습니다.</p>
+                ))}
               <ItemReturns
                 orderId={order.id}
                 item={item}
@@ -153,11 +147,7 @@ export function OrderDetail({ id }: { id: string }) {
           </>
         )}
       </dl>
-      {cancelError && (
-        <p role="alert" className="mt-6 text-alert">
-          {cancelError}
-        </p>
-      )}
+      <ErrorText className="mt-6">{cancelError}</ErrorText>
       <div className="mt-10 flex flex-wrap items-center gap-6">
         <Link href="/orders" className="btn">
           주문 내역 보기

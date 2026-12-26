@@ -9,7 +9,7 @@ test("일반 회원은 관리 화면을 볼 수 없다", async ({ page }) => {
   await expect(page.getByText("관리자만 볼 수 있는 화면입니다.")).toBeVisible();
 });
 
-test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매를 멈춘다", async ({ page }) => {
+test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매를 멈춘다", async ({ page, browser }) => {
   const name = `테스트 셔츠 ${randomUUID().slice(0, 8)}`;
   await signInAsAdmin(page, "/admin/products");
   await page.getByRole("link", { name: "상품 등록" }).click();
@@ -39,11 +39,22 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await expect(main.getByText("40,000원").filter({ visible: true })).toBeVisible();
   const shopUrl = page.url();
 
+  // 판매를 멈추면 상품 화면이 없어지므로, 산 사람의 주문에서도 리뷰 링크를 뺍니다.
+  const buyer = await browser.newPage();
+  await signUp(buyer);
+  await addToCart(buyer, name);
+  await placeOrder(buyer);
+  await expect(buyer.getByRole("link", { name: `${name} 리뷰 쓰기` })).toBeVisible();
+
   await page.goBack();
   await page.getByRole("button", { name: "판매 중지하기" }).click();
   await expect(page.getByRole("button", { name: "다시 판매하기" })).toBeVisible();
   await page.goto(shopUrl);
   await expect(page.getByRole("heading", { name: "찾는 페이지가 없습니다" })).toBeVisible();
+  await buyer.reload();
+  await expect(buyer.getByText("판매를 멈춘 상품이라 리뷰를 쓸 수 없습니다.")).toBeVisible();
+  await expect(buyer.getByRole("link", { name: `${name} 리뷰 쓰기` })).toHaveCount(0);
+  await buyer.close();
 });
 
 test("관리자가 쿠폰을 발행하고 발급을 멈춘다", async ({ page }) => {

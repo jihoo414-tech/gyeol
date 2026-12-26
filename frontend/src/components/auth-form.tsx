@@ -2,38 +2,33 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { api, errorMessage, nextPath } from "@/lib/client-api";
+import type { FormEvent, MouseEvent } from "react";
+import { api, nextPath } from "@/lib/client-api";
+import { ErrorText } from "./error-text";
 import { useSession } from "./session";
+import { useAction } from "./use-action";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const { refresh } = useSession();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useAction();
   const signup = mode === "signup";
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const { email, password, name } = Object.fromEntries(new FormData(form));
-    setBusy(true);
-    setError("");
-    try {
+    void run(async () => {
       if (signup) await api("/api/auth/signup", "POST", { email, password, name });
       await api("/api/auth/login", "POST", { email, password });
       const destination = nextPath();
       form.reset();
       await refresh();
       router.push(destination);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
-  function switchMode(event: React.MouseEvent) {
+  function switchMode(event: MouseEvent) {
     // 로그인 후 돌아갈 주소를 유지한 채 화면만 바꿉니다.
     event.preventDefault();
     router.push(`${signup ? "/login" : "/signup"}${window.location.search}`);
@@ -66,11 +61,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           />
           {signup && <span className="mt-1.5 block text-sm text-muted">8자 이상 입력해 주세요.</span>}
         </label>
-        {error && (
-          <p role="alert" className="text-alert">
-            {error}
-          </p>
-        )}
+        <ErrorText>{error}</ErrorText>
         <button className="btn w-full" disabled={busy}>
           {signup ? "가입하기" : "로그인"}
         </button>

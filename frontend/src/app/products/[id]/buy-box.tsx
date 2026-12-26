@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
-import { api, ApiError, errorMessage } from "@/lib/client-api";
-import { orderDate, type ProductOption, type Release, type RestockAlert } from "@/lib/types";
+import type { ActionResult } from "@/components/use-action";
+import { api, ApiError, errorMessage, loginHref, needsLogin } from "@/lib/client-api";
+import { koreanDateTime } from "@/lib/format";
+import type { ProductOption, Release, RestockAlert } from "@/lib/types";
 
-type Props = { productId: number; options: ProductOption[]; release: Release | null };
+type Props = { options: ProductOption[]; release: Release | null };
 
 /** 화면을 열어 둔 채 발매 시각이 되면 새로고침하지 않아도 true로 바뀝니다. 실제 판매 시각은 서버가 지킵니다. */
 function useOpened(release: Release | null) {
@@ -25,13 +27,13 @@ function useOpened(release: Release | null) {
   return opensAt === null || passed;
 }
 
-export function BuyBox({ productId, options, release }: Props) {
+export function BuyBox({ options, release }: Props) {
   const router = useRouter();
   const { member, refresh } = useSession();
   const memberId = member?.id;
   const [optionId, setOptionId] = useState<number | null>(options.length === 1 ? options[0].id : null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string; link?: { href: string; label: string } } | null>(null);
+  const [result, setResult] = useState<(ActionResult & { link?: { href: string; label: string } }) | null>(null);
   const [waitingIds, setWaitingIds] = useState<ReadonlySet<number>>(new Set());
   const selected = options.find((o) => o.id === optionId);
   const opened = useOpened(release);
@@ -53,11 +55,28 @@ export function BuyBox({ productId, options, release }: Props) {
     };
   }, [memberId, hasSoldOut]);
 
-  async function toggleAlert(option: ProductOption) {
+  async function run(action: () => Promise<void>) {
     setBusy(true);
     setResult(null);
     try {
-      await api(`/api/restock-alerts/${option.id}`, waiting ? "DELETE" : "PUT");
+      await action();
+    } catch (error) {
+      if (needsLogin(error)) router.push(loginHref());
+      else setResult({ ok: false, text: errorMessage(error) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const toggleAlert = (option: ProductOption) =>
+    run(async () => {
+      try {
+        await api(`/api/restock-alerts/${option.id}`, waiting ? "DELETE" : "PUT");
+      } catch (error) {
+        // 그사이 재고가 들어왔다면 바로 살 수 있게 재고를 다시 받습니다.
+        if (error instanceof ApiError && error.status === 409) router.refresh();
+        throw error;
+      }
       setWaitingIds((current) => {
         const next = new Set(current);
         if (waiting) next.delete(option.id);
@@ -73,39 +92,18 @@ export function BuyBox({ productId, options, release }: Props) {
               link: { href: "/restock-alerts", label: "알림 보기" },
             },
       );
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        router.push(`/login?next=/products/${productId}`);
-      } else {
-        setResult({ ok: false, text: errorMessage(error) });
-        // 그사이 재고가 들어왔다면 바로 살 수 있게 재고를 다시 받습니다.
-        if (error instanceof ApiError && error.status === 409) router.refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
 
-  async function add() {
+  function add() {
     if (!selected) {
       setResult({ ok: false, text: "사이즈를 먼저 선택해 주세요." });
       return;
     }
-    setBusy(true);
-    setResult(null);
-    try {
+    void run(async () => {
       await api("/api/cart", "POST", { optionId: selected.id, quantity: 1 });
       setResult({ ok: true, text: "장바구니에 담았습니다.", link: { href: "/cart", label: "장바구니 보기" } });
       await refresh();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        router.push(`/login?next=/products/${productId}`);
-      } else {
-        setResult({ ok: false, text: errorMessage(error) });
-      }
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (
@@ -145,7 +143,7 @@ export function BuyBox({ productId, options, release }: Props) {
       </p>
       {release && (
         <p className="mt-3 border border-line bg-white p-3">
-          <span className="font-semibold text-cobalt">한정 발매</span> {orderDate(release.opensAt)}부터, 한 사람당{" "}
+          <span className="font-semibold text-cobalt">한정 발매</span> {koreanDateTime(release.opensAt)}부터, 한 사람당{" "}
           {release.limitPerMember}개
         </p>
       )}

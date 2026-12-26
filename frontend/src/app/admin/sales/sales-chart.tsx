@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { won, type DailySales } from "@/lib/types";
+import { won } from "@/lib/format";
+import type { DailySales } from "@/lib/types";
 
 const MAX_DAILY_BARS = 92;
 

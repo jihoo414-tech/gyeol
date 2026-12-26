@@ -1,9 +1,5 @@
+import { fromKoreanInput, toKoreanInput } from "@/lib/format";
 import type { Release } from "@/lib/types";
-
-const KST_OFFSET = 9 * 60 * 60 * 1000;
-
-/** 화면의 다른 날짜와 같이 한국 시간으로 보여 주고 받습니다. */
-const toInput = (iso: string) => new Date(Date.parse(iso) + KST_OFFSET).toISOString().slice(0, 16);
 
 /** 등록과 수정 화면이 함께 쓰는 한정 발매 입력 칸 */
 export function ReleaseFields({ release }: { release?: Release | null }) {
@@ -16,7 +12,7 @@ export function ReleaseFields({ release }: { release?: Release | null }) {
           type="datetime-local"
           required
           max="9999-12-31T00:00"
-          defaultValue={release ? toInput(release.opensAt) : undefined}
+          defaultValue={release ? toKoreanInput(release.opensAt) : undefined}
           className="field"
         />
       </label>
@@ -38,7 +34,7 @@ export function ReleaseFields({ release }: { release?: Release | null }) {
 
 export function readRelease(form: FormData) {
   return {
-    opensAt: new Date(`${form.get("opensAt")}:00+09:00`).toISOString(),
+    opensAt: fromKoreanInput(form.get("opensAt")),
     limitPerMember: Number(form.get("limitPerMember")),
   };
 }

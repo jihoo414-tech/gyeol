@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { ErrorText } from "@/components/error-text";
+import { FilterButtons } from "@/components/filter-buttons";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { QuestionContent } from "@/components/question-content";
 import { QuestionProduct } from "@/components/question-product";
+import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
 import type { Page, ProductQuestion } from "@/lib/types";
 import { ResultText } from "../result-text";
-import { useAction } from "../use-action";
 
 const FILTERS = [
   { value: "false", label: "답변 대기" },
@@ -42,29 +44,18 @@ export function QuestionAdmin() {
   return (
     <>
       <h1 className="font-display text-4xl font-bold">문의 관리</h1>
-      <div role="group" aria-label="답변 상태" className="mt-6 flex flex-wrap gap-x-5 text-sm">
-        {FILTERS.map((filter) => (
-          <button
-            key={filter.value}
-            type="button"
-            aria-pressed={filter.value === answered}
-            onClick={() => {
-              setAnswered(filter.value);
-              setPage(0);
-              setEditing(null);
-            }}
-            className="min-h-11 cursor-pointer text-muted hover:text-cobalt aria-pressed:font-semibold aria-pressed:text-ink"
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
+      <FilterButtons
+        label="답변 상태"
+        items={FILTERS}
+        value={answered}
+        onChange={(next) => {
+          setAnswered(next);
+          setPage(0);
+          setEditing(null);
+        }}
+      />
       <ResultText result={result} />
-      {error && data && (
-        <p role="alert" className="text-alert">
-          {error}
-        </p>
-      )}
+      {data && <ErrorText>{error}</ErrorText>}
       {!data ? (
         <LoadState error={error} />
       ) : data.items.length === 0 ? (
@@ -104,7 +95,7 @@ export function QuestionAdmin() {
                       {question.answered && (
                         <button
                           type="button"
-                          className="min-h-11 cursor-pointer text-sm underline underline-offset-4"
+                          className="text-btn"
                           disabled={busy}
                           onClick={() => setEditing(null)}
                         >
@@ -116,7 +107,7 @@ export function QuestionAdmin() {
                 ) : (
                   <button
                     type="button"
-                    className="mt-1 min-h-11 cursor-pointer text-sm underline underline-offset-4 hover:text-cobalt"
+                    className="mt-1 text-btn hover:text-cobalt"
                     disabled={busy}
                     onClick={() => setEditing(question.id)}
                   >

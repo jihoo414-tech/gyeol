@@ -6,7 +6,6 @@ import { ProductGrid } from "./product-card";
 import { ProductFilter } from "./product-filter";
 
 const PAGE_SIZE = 12;
-const tab = "py-2 text-muted hover:text-cobalt aria-[current]:font-semibold aria-[current]:text-ink";
 
 /** 정렬, 필터, 상품, 페이지 이동. brandId를 넘기면 그 브랜드 상품만 보여 줍니다. */
 export async function ProductCatalog({ path, catalog, brandId }: { path: string; catalog: Catalog; brandId?: string }) {
@@ -32,7 +31,7 @@ export async function ProductCatalog({ path, catalog, brandId }: { path: string;
           <Link
             href={catalogHref(path, catalog, { subCategory: undefined })}
             aria-current={catalog.subCategory ? undefined : "true"}
-            className={tab}
+            className="tab"
           >
             전체
           </Link>
@@ -41,7 +40,7 @@ export async function ProductCatalog({ path, catalog, brandId }: { path: string;
               key={s.value}
               href={catalogHref(path, catalog, { subCategory: s.value })}
               aria-current={s.value === catalog.subCategory ? "true" : undefined}
-              className={tab}
+              className="tab"
             >
               {s.label}
             </Link>
@@ -56,7 +55,7 @@ export async function ProductCatalog({ path, catalog, brandId }: { path: string;
               key={s.value}
               href={catalogHref(path, catalog, { sort: s.value })}
               aria-current={s.value === catalog.sort ? "true" : undefined}
-              className={tab}
+              className="tab"
             >
               {s.label}
             </Link>
