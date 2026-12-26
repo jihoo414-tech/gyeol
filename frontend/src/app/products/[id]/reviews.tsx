@@ -80,8 +80,8 @@ export function Reviews({ productId }: { productId: number }) {
           하고 리뷰를 쓸 수 있습니다.
         </p>
       )}
-      {mine && !mine.purchased && <p className="mt-4 text-sm text-muted">구매한 회원만 리뷰를 쓸 수 있습니다.</p>}
-      {mine?.purchased && (
+      {mine && !mine.purchased && !mine.review && <p className="mt-4 text-sm text-muted">구매한 회원만 리뷰를 쓸 수 있습니다.</p>}
+      {mine && (mine.purchased || mine.review) && (
         <MyReviewBox key={mine.review?.id ?? "new"} productId={productId} review={mine.review} onChange={changed} />
       )}
 

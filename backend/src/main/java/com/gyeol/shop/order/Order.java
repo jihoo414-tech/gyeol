@@ -1,5 +1,6 @@
 package com.gyeol.shop.order;
 
+import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.coupon.MemberCoupon;
 import com.gyeol.shop.member.Member;
 import com.gyeol.shop.product.ProductOption;
@@ -43,6 +44,11 @@ public class Order {
     @Column(nullable = false)
     private long discountPrice;
 
+    /** 취소할 때 되돌릴 쿠폰. 쓰지 않았으면 null입니다. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "member_coupon_id")
+    private MemberCoupon memberCoupon;
+
     /** 주문에 쓴 쿠폰 이름. 쓰지 않았으면 null입니다. */
     @Column(length = 50)
     private String couponName;
@@ -71,8 +77,20 @@ public class Order {
 
     /** 상품을 모두 담은 뒤에 불러야 합니다. */
     public void applyCoupon(MemberCoupon memberCoupon) {
+        this.memberCoupon = memberCoupon;
         discountPrice = memberCoupon.use(totalPrice);
         couponName = memberCoupon.getCoupon().getName();
         totalPrice -= discountPrice;
+    }
+
+    /** 주문 금액과 쿠폰 이름은 내역으로 남깁니다. */
+    void cancel() {
+        if (status == OrderStatus.CANCELED) {
+            throw ApiException.conflict("이미 취소한 주문입니다.");
+        }
+        status = OrderStatus.CANCELED;
+        if (memberCoupon != null) {
+            memberCoupon.restore();
+        }
     }
 }

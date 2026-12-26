@@ -45,4 +45,9 @@ public class MemberCoupon {
         usedAt = Instant.now();
         return discount;
     }
+
+    /** 주문을 취소하면 다시 쓸 수 있습니다. 만료 시각은 늘어나지 않습니다. */
+    public void restore() {
+        usedAt = null;
+    }
 }

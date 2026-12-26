@@ -37,4 +37,8 @@ public class ProductOption {
         }
         stock -= quantity;
     }
+
+    public void increaseStock(int quantity) {
+        stock += quantity;
+    }
 }

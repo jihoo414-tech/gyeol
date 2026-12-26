@@ -7,7 +7,7 @@
 - 회원가입, 로그인, 로그아웃 (세션 쿠키, CSRF 보호)
 - 상품 목록, 분류, 검색, 정렬, 상세
 - 장바구니 담기, 수량 변경, 삭제
-- 선택한 상품 모의 주문, 주문 내역
+- 선택한 상품 모의 주문, 주문 내역, 주문 취소
 - 구매한 상품에 별점과 리뷰 쓰기, 수정, 삭제
 - 상품 찜하기와 찜 목록
 - 선착순 쿠폰 받기와 주문할 때 쿠폰 할인
@@ -20,8 +20,8 @@
 |---|---|
 | 프론트엔드 | Next.js 16, TypeScript, Tailwind CSS 4 |
 | 백엔드 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA, Lombok |
-| DB | MySQL 9.7 |
-| 테스트 | JUnit, Testcontainers |
+| DB | MySQL 9.7, Flyway |
+| 테스트 | JUnit, Testcontainers, Playwright |
 
 ## 실행
 
@@ -51,6 +51,8 @@ $env:DB_PASSWORD = '<직접 정한 비밀번호>'
 
 `DB_URL`과 `DB_USERNAME`도 환경 변수로 바꿀 수 있습니다. 상품이 없으면 처음 실행할 때 샘플 상품이 들어갑니다.
 
+테이블은 백엔드를 켤 때 Flyway가 만듭니다. 스키마를 바꾸려면 `backend/src/main/resources/db/migration`에 `V3__설명.sql`처럼 다음 번호의 파일을 추가합니다. 이미 적용된 파일은 고치지 않습니다.
+
 ### 2. 프론트엔드
 
 ```powershell
@@ -72,9 +74,13 @@ cd backend
 cd frontend
 npm run lint
 npm run build
+npx playwright install chromium   # 처음 한 번만
+npm run e2e                       # Docker 필요
 ```
 
-PR을 올리거나 `main`에 병합하면 GitHub Actions가 백엔드 테스트와 빌드, 프론트엔드 린트와 빌드를 자동으로 실행합니다.
+`npm run e2e`는 백엔드와 프론트엔드를 켜고 브라우저로 주요 화면을 검사합니다. 8080과 3000 포트에 이미 켜 둔 서버가 있으면 그 서버를 그대로 쓰고, 테스트용 회원과 주문이 그 DB에 남습니다.
+
+PR을 올리거나 `main`에 병합하면 GitHub Actions가 백엔드 테스트와 빌드, 프론트엔드 린트와 빌드, 브라우저 테스트를 자동으로 실행합니다.
 
 ## 작업 방식
 

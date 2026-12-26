@@ -75,8 +75,27 @@ public class OrderService {
         }
         orderRepository.save(order);
         cartItemRepository.deleteAll(cartItems);
-        soldByProduct.forEach(productRepository::increaseSalesCount);
+        soldByProduct.forEach(productRepository::changeSalesCount);
         return order.getId();
+    }
+
+    /** 재고, 쿠폰, 판매량을 한 트랜잭션에서 되돌립니다. 잠그는 순서는 주문할 때와 같습니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void cancel(Long memberId, Long orderId) {
+        Order order = orderRepository.findForUpdate(orderId, memberId).orElseThrow(OrderService::notFound);
+        order.cancel();
+
+        var quantities = new TreeMap<Long, Integer>();
+        var soldByProduct = new TreeMap<Long, Integer>();
+        for (OrderItem item : order.getItems()) {
+            // 주문 뒤에 없어진 옵션은 되돌릴 재고가 없으므로 넘어갑니다.
+            optionRepository.findIdByProductAndSize(item.getProductId(), item.getSize())
+                    .ifPresent(id -> quantities.put(id, item.getQuantity()));
+            soldByProduct.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+        }
+        optionRepository.findAllForUpdate(quantities.keySet())
+                .forEach(option -> option.increaseStock(quantities.get(option.getId())));
+        soldByProduct.forEach((id, quantity) -> productRepository.changeSalesCount(id, -quantity));
     }
 
     @Transactional(readOnly = true)
@@ -87,6 +106,10 @@ public class OrderService {
     @Transactional(readOnly = true)
     public OrderResponse get(Long memberId, Long orderId) {
         return orderRepository.findByIdAndMemberId(orderId, memberId).map(OrderResponse::from)
-                .orElseThrow(() -> ApiException.notFound("주문을 찾을 수 없습니다."));
+                .orElseThrow(OrderService::notFound);
+    }
+
+    private static ApiException notFound() {
+        return ApiException.notFound("주문을 찾을 수 없습니다.");
     }
 }

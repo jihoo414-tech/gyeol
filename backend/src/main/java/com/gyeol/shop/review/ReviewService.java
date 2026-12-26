@@ -4,6 +4,7 @@ import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.member.MemberRepository;
 import com.gyeol.shop.order.OrderRepository;
+import com.gyeol.shop.order.OrderStatus;
 import com.gyeol.shop.product.ProductRepository;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -53,14 +54,14 @@ public class ReviewService {
     @Transactional(readOnly = true)
     public MyReview mine(Long memberId, Long productId) {
         requireProduct(productId);
-        return new MyReview(orderRepository.existsByMemberIdAndItemsProductId(memberId, productId),
+        return new MyReview(purchased(memberId, productId),
                 reviewRepository.findByMemberIdAndProductId(memberId, productId)
                         .map(ReviewResponse::from).orElse(null));
     }
 
     public Long write(Long memberId, Long productId, int rating, String content) {
         requireProduct(productId);
-        if (!orderRepository.existsByMemberIdAndItemsProductId(memberId, productId)) {
+        if (!purchased(memberId, productId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "구매한 상품에만 리뷰를 쓸 수 있습니다.");
         }
         if (reviewRepository.findByMemberIdAndProductId(memberId, productId).isPresent()) {
@@ -86,6 +87,11 @@ public class ReviewService {
     private Review find(Long memberId, Long reviewId) {
         return reviewRepository.findByIdAndMemberId(reviewId, memberId)
                 .orElseThrow(() -> ApiException.notFound("리뷰를 찾을 수 없습니다."));
+    }
+
+    /** 취소한 주문은 구매로 치지 않습니다. 이미 쓴 리뷰는 취소해도 남습니다. */
+    private boolean purchased(Long memberId, Long productId) {
+        return orderRepository.existsByMemberIdAndStatusAndItemsProductId(memberId, OrderStatus.PAID, productId);
     }
 
     private void requireProduct(Long productId) {
