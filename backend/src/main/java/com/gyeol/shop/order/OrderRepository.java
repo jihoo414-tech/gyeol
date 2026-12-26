@@ -17,6 +17,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByMemberIdAndStatusNotAndItemsProductId(Long memberId, OrderStatus status, Long productId);
 
+    boolean existsByItemsImageId(String imageId);
+
     /** 취소를 두 번 누르거나 취소와 배송 시작이 겹쳐도 하나만 되도록 주문 행을 잠급니다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id and o.member.id = :memberId")

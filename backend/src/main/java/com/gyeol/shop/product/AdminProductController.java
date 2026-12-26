@@ -11,6 +11,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 /** /api/admin 아래는 SecurityConfig에서 관리자만 허용합니다. */
 @RestController
@@ -65,6 +66,9 @@ public class AdminProductController {
     public record ProductCreated(Long id) {
     }
 
+    public record ImageAdded(String imageId) {
+    }
+
     public record StockResponse(int stock) {
     }
 
@@ -102,6 +106,24 @@ public class AdminProductController {
     @ResponseStatus(HttpStatus.CREATED)
     public void addOption(@PathVariable Long id, @Valid @RequestBody OptionRequest request) {
         productService.addOption(id, request.size(), request.stock());
+    }
+
+    @PostMapping("/products/{id}/images")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ImageAdded addImage(@PathVariable Long id, @RequestParam MultipartFile file) {
+        return new ImageAdded(productService.addImage(id, file));
+    }
+
+    @PutMapping("/products/{id}/images/{imageId}/main")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void makeMainImage(@PathVariable Long id, @PathVariable String imageId) {
+        productService.makeMainImage(id, imageId);
+    }
+
+    @DeleteMapping("/products/{id}/images/{imageId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeImage(@PathVariable Long id, @PathVariable String imageId) {
+        productService.removeImage(id, imageId);
     }
 
     @PostMapping("/options/{id}/stock")
