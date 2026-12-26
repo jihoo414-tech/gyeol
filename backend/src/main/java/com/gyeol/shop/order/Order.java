@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToLongFunction;
 import lombok.*;
 
 @Entity
@@ -41,12 +42,20 @@ public class Order {
     @Column(nullable = false, length = 200)
     private String address;
 
-    /** 할인을 뺀 결제 금액(원) */
+    /** 쿠폰 할인과 적립금을 뺀 결제 금액(원) */
     @Column(nullable = false)
     private long totalPrice;
 
     @Column(nullable = false)
     private long discountPrice;
+
+    /** 주문에 쓴 적립금(원) */
+    @Column(nullable = false)
+    private long usedPoints;
+
+    /** 배송이 끝나면 쌓을 적립금(원). 비율이 바뀌어도 그대로이도록 주문할 때 정합니다. */
+    @Column(nullable = false)
+    private long rewardPoints;
 
     /** 취소할 때 되돌릴 쿠폰. 쓰지 않았으면 null입니다. */
     @ManyToOne(fetch = FetchType.LAZY)
@@ -90,6 +99,25 @@ public class Order {
         totalPrice -= discountPrice;
     }
 
+    /** 쿠폰을 적용한 뒤에 불러야 합니다. */
+    void usePoints(long points, long balance) {
+        if (points == 0) {
+            return;
+        }
+        if (points > balance) {
+            throw ApiException.conflict("쓸 수 있는 적립금은 %,d원입니다.".formatted(Math.max(0, balance)));
+        }
+        if (points > totalPrice) {
+            throw ApiException.conflict("적립금은 결제 금액 %,d원까지 쓸 수 있습니다.".formatted(totalPrice));
+        }
+        usedPoints = points;
+        totalPrice -= points;
+    }
+
+    void setRewardPoints(long rewardPoints) {
+        this.rewardPoints = rewardPoints;
+    }
+
     void changeStatus(OrderStatus next) {
         if (!status.canChangeTo(next)) {
             throw ApiException.conflict("주문 상태가 이미 바뀌었거나 바꿀 수 없는 단계입니다. 새로고침해 주세요.");
@@ -127,20 +155,40 @@ public class Order {
         if (item.getSize().equals(exchangeSize)) {
             throw ApiException.conflict("주문한 사이즈와 다른 사이즈를 골라 주세요.");
         }
-        return item.addReturn(quantity, reason, detail, exchangeSize,
-                exchangeSize == null ? refundPriceFor(item, quantity) : 0);
+        if (exchangeSize != null) {
+            return item.addReturn(quantity, reason, detail, exchangeSize, 0, 0);
+        }
+        return item.addReturn(quantity, reason, detail, null,
+                refundShare(item, quantity, totalPrice, OrderReturn::getRefundPrice),
+                refundShare(item, quantity, usedPoints, OrderReturn::getRefundPoints));
     }
 
     /**
-     * 쿠폰 할인을 상품 금액 비율로 나눠 뺀 금액입니다. 원 아래는 버리고, 마지막 남은 상품을 반품할 때
-     * 나머지를 모두 돌려줘서 전부 반품하면 환불 합계가 결제 금액과 같아집니다.
+     * 결제 금액이나 쓴 적립금(total) 가운데 이번에 돌려줄 몫입니다. 상품 금액 비율로 나눠 원 아래는 버리고,
+     * 마지막 남은 상품을 반품할 때 나머지를 모두 돌려줘서 전부 반품하면 환불 합계가 total과 같아집니다.
      */
-    private long refundPriceFor(OrderItem item, int quantity) {
+    private long refundShare(OrderItem item, int quantity, long total, ToLongFunction<OrderReturn> refunded) {
         int unrefunded = items.stream().mapToInt(OrderItem::getUnrefundedQuantity).sum();
         if (quantity == unrefunded) {
-            return totalPrice - items.stream().mapToLong(OrderItem::getRefundPrice).sum();
+            return total - items.stream().flatMap(OrderItem::activeReturns).mapToLong(refunded).sum();
         }
-        return (long) item.getUnitPrice() * quantity * totalPrice / (totalPrice + discountPrice);
+        return (long) item.getUnitPrice() * quantity * total / (totalPrice + usedPoints + discountPrice);
+    }
+
+    /**
+     * 완료한 반품 때문에 되돌릴 구매 적립금입니다. 환불하고 남은 결제 금액의 비율만큼만 남기므로,
+     * 전부 반품하면 쌓은 적립금을 모두 되돌립니다.
+     */
+    long revokePoints(OrderReturn completed) {
+        if (rewardPoints == 0) {
+            return 0;
+        }
+        var returns = items.stream().flatMap(i -> i.getReturns().stream())
+                .filter(r -> r.getStatus() == ReturnStatus.COMPLETED).toList();
+        long paid = totalPrice - returns.stream().mapToLong(OrderReturn::getRefundPrice).sum();
+        long revoked = returns.stream().mapToLong(OrderReturn::getRevokedPoints).sum();
+        completed.setRevokedPoints(rewardPoints - revoked - rewardPoints * paid / totalPrice);
+        return completed.getRevokedPoints();
     }
 
     /** 주문 금액과 쿠폰 이름은 내역으로 남깁니다. */

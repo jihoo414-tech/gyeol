@@ -43,6 +43,15 @@ public class OrderReturn {
     @Column(nullable = false)
     private long refundPrice;
 
+    /** 신청할 때 정한, 돌려줄 적립금(원) */
+    @Column(nullable = false)
+    private long refundPoints;
+
+    /** 완료하면서 되돌린 구매 적립금(원) */
+    @Setter(AccessLevel.PACKAGE)
+    @Column(nullable = false)
+    private long revokedPoints;
+
     /** 거절하지 않았으면 null입니다. */
     @Column(length = 200)
     private String rejectReason;
@@ -54,13 +63,14 @@ public class OrderReturn {
     private Instant processedAt;
 
     OrderReturn(OrderItem orderItem, int quantity, ReturnReason reason, String detail, String exchangeSize,
-                long refundPrice) {
+                long refundPrice, long refundPoints) {
         this.orderItem = orderItem;
         this.quantity = quantity;
         this.reason = reason;
         this.detail = detail;
         this.exchangeSize = exchangeSize;
         this.refundPrice = refundPrice;
+        this.refundPoints = refundPoints;
         this.status = ReturnStatus.REQUESTED;
         this.requestedAt = Instant.now();
     }
