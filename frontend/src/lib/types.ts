@@ -51,9 +51,22 @@ export type CartLine = {
   stock: number;
 };
 
+export const ORDER_STATUS = {
+  PAID: "결제 완료",
+  PREPARING: "배송 준비 중",
+  SHIPPING: "배송 중",
+  DELIVERED: "배송 완료",
+  CANCELED: "취소됨",
+} as const;
+
+export type OrderStatus = keyof typeof ORDER_STATUS;
+
+/** 취소를 뺀 진행 순서 */
+export const SHIPPING_STEPS: OrderStatus[] = ["PAID", "PREPARING", "SHIPPING", "DELIVERED"];
+
 export type Order = {
   id: number;
-  status: "PAID" | "CANCELED";
+  status: OrderStatus;
   receiverName: string;
   phone: string;
   address: string;

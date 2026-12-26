@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
+import { Pager } from "@/components/pager";
 import { won, type AdminProduct, type Page } from "@/lib/types";
 
 export function AdminProductList() {
@@ -68,29 +69,7 @@ export function AdminProductList() {
           ))}
         </ul>
       )}
-      {data && data.totalPages > 1 && (
-        <nav aria-label="상품 페이지" className="mt-6 flex items-center justify-center gap-4">
-          <button
-            type="button"
-            className="min-h-11 cursor-pointer px-3 hover:text-cobalt disabled:cursor-not-allowed disabled:text-line"
-            disabled={page === 0}
-            onClick={() => setPage(page - 1)}
-          >
-            이전
-          </button>
-          <span className="tabular-nums">
-            {page + 1} / {data.totalPages}
-          </span>
-          <button
-            type="button"
-            className="min-h-11 cursor-pointer px-3 hover:text-cobalt disabled:cursor-not-allowed disabled:text-line"
-            disabled={page + 1 >= data.totalPages}
-            onClick={() => setPage(page + 1)}
-          >
-            다음
-          </button>
-        </nav>
-      )}
+      {data && <Pager label="상품 페이지" page={page} totalPages={data.totalPages} onChange={setPage} />}
     </>
   );
 }

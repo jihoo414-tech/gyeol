@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { signUp } from "./helpers";
+import { addToCart, placeOrder, signUp } from "./helpers";
 
 /** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
 async function signInAsAdmin(page: Page, next: string) {
@@ -41,8 +41,9 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await expect(main).toContainText("저장했습니다.");
 
   await page.getByRole("link", { name: "상점에서 보기" }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  await expect(main).toContainText("40,000원");
+  // 숨겨진 이전 화면에도 같은 글자가 있을 수 있어, 상점 화면에만 있는 버튼으로 이동을 확인합니다.
+  await expect(page.getByRole("button", { name: "장바구니 담기" })).toBeVisible();
+  await expect(main.getByText("40,000원").filter({ visible: true })).toBeVisible();
   const shopUrl = page.url();
 
   await page.goBack();
@@ -70,4 +71,32 @@ test("관리자가 쿠폰을 발행하고 발급을 멈춘다", async ({ page })
   await expect(row).toContainText("발급 종료");
   await page.goto("/coupons");
   await expect(page.getByRole("button", { name: `${name} 소진` })).toBeDisabled();
+});
+
+test("관리자가 배송을 시작하면 고객은 취소할 수 없다", async ({ page, browser }) => {
+  await signUp(page);
+  await addToCart(page, "롤탑 백팩");
+  await placeOrder(page);
+  const orderId = page.url().split("/").pop();
+  const steps = page.getByRole("list", { name: "배송 단계" });
+  await expect(steps.locator("[aria-current=step]")).toHaveText("결제 완료");
+  await expect(page.getByRole("button", { name: "주문 취소" })).toBeVisible();
+
+  const admin = await browser.newPage();
+  await signInAsAdmin(admin, "/admin/orders");
+  const row = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+  await row.getByRole("button", { name: "배송 준비 시작" }).click();
+  await row.getByRole("button", { name: "배송 시작" }).click();
+  await expect(row).toContainText("배송 중");
+
+  // 고객 화면은 아직 옛 상태입니다. 취소를 눌러도 서버가 막고 새 상태를 보여 줍니다.
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "주문 취소" }).click();
+  await expect(page.getByText("배송을 시작한 주문은 취소할 수 없습니다.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "배송 중입니다" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "주문 취소" })).toHaveCount(0);
+
+  await row.getByRole("button", { name: "배송 완료" }).click();
+  await expect(row).toContainText("배송 완료");
+  await admin.close();
 });

@@ -5,7 +5,15 @@ import { useState } from "react";
 import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { api, errorMessage } from "@/lib/client-api";
-import { orderDate, won, type Order } from "@/lib/types";
+import { ORDER_STATUS, orderDate, SHIPPING_STEPS, won, type Order, type OrderStatus } from "@/lib/types";
+
+const TITLES: Record<OrderStatus, string> = {
+  PAID: "주문이 완료됐습니다",
+  PREPARING: "배송을 준비하고 있습니다",
+  SHIPPING: "배송 중입니다",
+  DELIVERED: "배송이 끝났습니다",
+  CANCELED: "취소한 주문입니다",
+};
 
 export function OrderDetail({ id }: { id: string }) {
   const { data: order, error, load } = useMemberData<Order>(`/api/orders/${id}`);
@@ -13,6 +21,8 @@ export function OrderDetail({ id }: { id: string }) {
   const [cancelError, setCancelError] = useState("");
   if (!order) return <LoadState error={error} />;
   const canceled = order.status === "CANCELED";
+  const canCancel = order.status === "PAID" || order.status === "PREPARING";
+  const step = SHIPPING_STEPS.indexOf(order.status);
 
   async function cancel() {
     if (!window.confirm("주문을 취소할까요? 취소하면 되돌릴 수 없습니다.")) return;
@@ -30,10 +40,23 @@ export function OrderDetail({ id }: { id: string }) {
 
   return (
     <>
-      <h1 className="font-display text-4xl font-bold">{canceled ? "취소한 주문입니다" : "주문이 완료됐습니다"}</h1>
+      <h1 className="font-display text-4xl font-bold">{TITLES[order.status]}</h1>
       <p className="mt-3 text-muted">
         주문 번호 {order.id}, {orderDate(order.orderedAt)}
       </p>
+      {!canceled && (
+        <ol aria-label="배송 단계" className="mt-8 grid grid-cols-4 gap-2 text-sm">
+          {SHIPPING_STEPS.map((status, index) => (
+            <li
+              key={status}
+              aria-current={index === step ? "step" : undefined}
+              className={`border-t-4 pt-2 ${index <= step ? "border-cobalt" : "border-line text-muted"} ${index === step ? "font-semibold" : ""}`}
+            >
+              {ORDER_STATUS[status]}
+            </li>
+          ))}
+        </ol>
+      )}
       <ul className="mt-8 border-t border-ink">
         {order.items.map((item, index) => (
           <li key={index} className="flex gap-4 border-b border-line py-5">
@@ -90,7 +113,7 @@ export function OrderDetail({ id }: { id: string }) {
         <Link href="/orders" className="btn">
           주문 내역 보기
         </Link>
-        {!canceled && (
+        {canCancel && (
           <button
             type="button"
             onClick={cancel}

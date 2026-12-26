@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LoadState } from "@/components/member-data";
+import { Pager } from "@/components/pager";
 import { useSession } from "@/components/session";
 import { api, errorMessage } from "@/lib/client-api";
 import { orderDate, type MyReview, type ProductReviews, type Review } from "@/lib/types";
@@ -108,29 +109,7 @@ export function Reviews({ productId }: { productId: number }) {
           ))}
         </ul>
       )}
-      {data && data.reviews.totalPages > 1 && (
-        <nav aria-label="리뷰 페이지" className="mt-6 flex items-center justify-center gap-4">
-          <button
-            type="button"
-            className="min-h-11 cursor-pointer px-3 hover:text-cobalt disabled:cursor-not-allowed disabled:text-line"
-            disabled={page === 0}
-            onClick={() => setPage(page - 1)}
-          >
-            이전
-          </button>
-          <span className="tabular-nums">
-            {page + 1} / {data.reviews.totalPages}
-          </span>
-          <button
-            type="button"
-            className="min-h-11 cursor-pointer px-3 hover:text-cobalt disabled:cursor-not-allowed disabled:text-line"
-            disabled={page + 1 >= data.reviews.totalPages}
-            onClick={() => setPage(page + 1)}
-          >
-            다음
-          </button>
-        </nav>
-      )}
+      {data && <Pager label="리뷰 페이지" page={page} totalPages={data.reviews.totalPages} onChange={setPage} />}
     </section>
   );
 }

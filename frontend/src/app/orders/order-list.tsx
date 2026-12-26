@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { LoadState, useMemberData } from "@/components/member-data";
-import { orderDate, won, type Order } from "@/lib/types";
+import { ORDER_STATUS, orderDate, won, type Order } from "@/lib/types";
 
 export function OrderList() {
   const { data: orders, error } = useMemberData<Order[]>("/api/orders");
@@ -24,7 +24,10 @@ export function OrderList() {
           <Link href={`/orders/${order.id}`} className="flex items-center justify-between gap-6 py-5 hover:text-cobalt">
             <span>
               <span className="block text-sm text-muted">{orderDate(order.orderedAt)}
-                {order.status === "CANCELED" && <span className="text-alert"> 취소됨</span>}
+                {" "}
+                <span className={order.status === "CANCELED" ? "text-alert" : "text-ink"}>
+                  {ORDER_STATUS[order.status]}
+                </span>
               </span>
               {order.items[0].name}
               {order.items.length > 1 && ` 외 ${order.items.length - 1}종`}
