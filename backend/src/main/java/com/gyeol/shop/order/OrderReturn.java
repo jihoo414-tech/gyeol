@@ -1,0 +1,79 @@
+package com.gyeol.shop.order;
+
+import com.gyeol.shop.common.ApiException;
+import jakarta.persistence.*;
+import java.time.Instant;
+import lombok.*;
+
+/** 주문 상품 한 줄의 반품 신청. 수량을 나눠 여러 번 신청할 수 있습니다. */
+@Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Table(indexes = @Index(name = "idx_order_return_status", columnList = "status"))
+public class OrderReturn {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "order_item_id")
+    private OrderItem orderItem;
+
+    @Column(nullable = false)
+    private int quantity;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ReturnReason reason;
+
+    /** 구매자가 적은 설명. 없으면 null입니다. */
+    @Column(length = 500)
+    private String detail;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ReturnStatus status;
+
+    /** 신청할 때 정한 환불 금액(원) */
+    @Column(nullable = false)
+    private long refundPrice;
+
+    /** 거절하지 않았으면 null입니다. */
+    @Column(length = 200)
+    private String rejectReason;
+
+    @Column(nullable = false)
+    private Instant requestedAt;
+
+    /** 완료하거나 거절한 시각. 아직이면 null입니다. */
+    private Instant processedAt;
+
+    OrderReturn(OrderItem orderItem, int quantity, ReturnReason reason, String detail, long refundPrice) {
+        this.orderItem = orderItem;
+        this.quantity = quantity;
+        this.reason = reason;
+        this.detail = detail;
+        this.refundPrice = refundPrice;
+        this.status = ReturnStatus.REQUESTED;
+        this.requestedAt = Instant.now();
+    }
+
+    void complete() {
+        process(ReturnStatus.COMPLETED);
+        orderItem.addReturned(quantity);
+    }
+
+    void reject(String rejectReason) {
+        process(ReturnStatus.REJECTED);
+        this.rejectReason = rejectReason;
+    }
+
+    private void process(ReturnStatus next) {
+        if (status != ReturnStatus.REQUESTED) {
+            throw ApiException.conflict("이미 처리한 반품입니다. 새로고침해 주세요.");
+        }
+        status = next;
+        processedAt = Instant.now();
+    }
+}
