@@ -1,14 +1,17 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LoadState } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { useSession } from "@/components/session";
-import { api, errorMessage } from "@/lib/client-api";
-import { orderDate, REVIEW_SORTS, type MyReview, type ProductReviews, type Review, type ReviewSort } from "@/lib/types";
+import { api, ApiError, errorMessage } from "@/lib/client-api";
+import { photoForm } from "@/lib/photo";
+import { imageSrc, orderDate, REVIEW_SORTS, type MyReview, type ProductReviews, type Review, type ReviewSort } from "@/lib/types";
 
 const RATINGS = [1, 2, 3, 4, 5];
+const MAX_PHOTOS = 5;
 
 function Stars({ rating }: { rating: number }) {
   return (
@@ -16,6 +19,26 @@ function Stars({ rating }: { rating: number }) {
       {"★".repeat(rating)}
       <span className="text-line">{"★".repeat(5 - rating)}</span>
     </span>
+  );
+}
+
+/** 누르면 새 탭에서 원래 크기로 보입니다. */
+function ReviewPhotos({ imageIds }: { imageIds: string[] }) {
+  if (imageIds.length === 0) return null;
+  return (
+    <div role="group" aria-label="리뷰 사진" className="mt-3 flex flex-wrap gap-2">
+      {imageIds.map((id, i) => (
+        <a
+          key={id}
+          href={imageSrc(id)}
+          target="_blank"
+          rel="noreferrer"
+          className="relative block size-24 overflow-hidden bg-white"
+        >
+          <Image src={imageSrc(id)} alt={`리뷰 사진 ${i + 1} 크게 보기`} fill sizes="96px" className="object-cover" />
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -89,7 +112,7 @@ export function Reviews({ productId }: { productId: number }) {
       )}
       {mine && !mine.purchased && !mine.review && <p className="mt-4 text-sm text-muted">구매한 회원만 리뷰를 쓸 수 있습니다.</p>}
       {mine && (mine.purchased || mine.review) && (
-        <MyReviewBox key={mine.review?.id ?? "new"} productId={productId} review={mine.review} onChange={changed} />
+        <MyReviewBox productId={productId} review={mine.review} onChange={changed} />
       )}
 
       {data && data.reviews.totalItems > 1 && (
@@ -129,6 +152,7 @@ export function Reviews({ productId }: { productId: number }) {
                 <time dateTime={review.createdAt}>{orderDate(review.createdAt)}</time>
               </p>
               <p className="mt-2 max-w-prose leading-relaxed wrap-anywhere whitespace-pre-line">{review.content}</p>
+              <ReviewPhotos imageIds={review.imageIds} />
             </li>
           ))}
         </ul>
@@ -169,11 +193,31 @@ function MyReviewBox({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const body = { rating: Number(form.get("rating")), content: form.get("content") };
-    void run(() =>
-      review
-        ? api(`/api/reviews/${review.id}`, "PUT", body)
-        : api("/api/reviews", "POST", { ...body, productId }),
-    );
+    const removed = form.getAll("remove");
+    // 파일을 고르지 않으면 이름 없는 빈 파일이 하나 들어 있습니다.
+    const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.name !== "");
+    void run(async () => {
+      if ((review?.imageIds.length ?? 0) - removed.length + files.length > MAX_PHOTOS) {
+        throw new ApiError(0, `사진은 ${MAX_PHOTOS}장까지 넣을 수 있습니다.`);
+      }
+      // 사진이 아닌 파일이 있으면 리뷰를 저장하기 전에 알려 줍니다.
+      const photos = [];
+      for (const file of files) photos.push(await photoForm(file));
+
+      let id = review?.id;
+      if (id) await api(`/api/reviews/${id}`, "PUT", body);
+      else id = (await api<{ id: number }>("/api/reviews", "POST", { ...body, productId })).id;
+      try {
+        for (const imageId of removed) await api(`/api/reviews/${id}/images/${imageId}`, "DELETE");
+        // 고른 순서대로 보이도록 한 장씩 올립니다.
+        for (const photo of photos) await api(`/api/reviews/${id}/images`, "POST", photo);
+      } catch (e) {
+        // 리뷰는 이미 저장됐으므로 저장된 모습을 보여 주고 사진만 다시 고르게 합니다.
+        await onChange();
+        setEditing(false);
+        throw new ApiError(0, `리뷰는 저장했지만 사진을 모두 반영하지 못했습니다. ${errorMessage(e)}`);
+      }
+    });
   }
 
   const alert = error && (
@@ -191,6 +235,7 @@ function MyReviewBox({
           <Stars rating={review.rating} />
         </p>
         <p className="mt-1 max-w-prose leading-relaxed wrap-anywhere whitespace-pre-line">{review.content}</p>
+        <ReviewPhotos imageIds={review.imageIds} />
         <div className="mt-2 flex gap-4">
           <button type="button" className={`${textButton} hover:text-cobalt`} disabled={busy} onClick={() => setEditing(true)}>
             수정
@@ -244,6 +289,34 @@ function MyReviewBox({
           rows={4}
           defaultValue={review?.content}
           placeholder="사이즈와 촉감은 어땠나요?"
+          className="mt-1.5 block w-full border border-line p-3 text-base"
+        />
+      </label>
+      {review && review.imageIds.length > 0 && (
+        <fieldset className="mt-4">
+          <legend className="text-sm">올린 사진</legend>
+          <div className="mt-1.5 flex flex-wrap gap-3">
+            {review.imageIds.map((id, i) => (
+              <label key={id} className="cursor-pointer text-sm has-checked:text-alert">
+                <span className="relative block size-24 overflow-hidden">
+                  <Image src={imageSrc(id)} alt="" fill sizes="96px" className="object-cover" />
+                </span>
+                <span className="flex min-h-11 items-center gap-1.5">
+                  <input type="checkbox" name="remove" value={id} aria-label={`사진 ${i + 1} 삭제`} />
+                  삭제
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <label className="mt-4 block text-sm">
+        사진 추가 (모두 {MAX_PHOTOS}장까지)
+        <input
+          type="file"
+          name="photos"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
           className="mt-1.5 block w-full border border-line p-3 text-base"
         />
       </label>
