@@ -1,6 +1,7 @@
 package com.gyeol.shop.member;
 
 import com.gyeol.shop.common.ApiException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +19,17 @@ public class MemberService implements UserDetailsService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
 
+    /** BCrypt가 72바이트까지만 받습니다. 한글은 한 글자가 3바이트입니다. */
+    private static final int MAX_PASSWORD_BYTES = 72;
+
+    public static boolean isPasswordTooLong(String password) {
+        return password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES;
+    }
+
     public void signUp(String email, String password, String name) {
+        if (isPasswordTooLong(password)) {
+            throw ApiException.badRequest("비밀번호가 너무 깁니다. 한글로만 쓰면 24자까지 쓸 수 있습니다.");
+        }
         String normalized = normalize(email);
         if (memberRepository.existsByEmail(normalized)) {
             throw duplicateEmail();
