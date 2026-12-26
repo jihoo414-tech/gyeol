@@ -1,0 +1,85 @@
+package com.gyeol.shop.order;
+
+import com.gyeol.shop.cart.CartItem;
+import com.gyeol.shop.cart.CartItemRepository;
+import com.gyeol.shop.common.ApiException;
+import com.gyeol.shop.member.MemberRepository;
+import com.gyeol.shop.product.Category;
+import com.gyeol.shop.product.ProductOption;
+import com.gyeol.shop.product.ProductOptionRepository;
+import com.gyeol.shop.product.ProductRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final CartItemRepository cartItemRepository;
+    private final ProductOptionRepository optionRepository;
+    private final ProductRepository productRepository;
+    private final MemberRepository memberRepository;
+
+    public record OrderLine(Long productId, String brand, String name, Category category, String colorHex,
+                            String size, int unitPrice, int quantity) {
+    }
+
+    public record OrderResponse(Long id, OrderStatus status, String receiverName, String phone, String address,
+                                long totalPrice, Instant orderedAt, List<OrderLine> items) {
+        static OrderResponse from(Order o) {
+            return new OrderResponse(o.getId(), o.getStatus(), o.getReceiverName(), o.getPhone(), o.getAddress(),
+                    o.getTotalPrice(), o.getOrderedAt(), o.getItems().stream()
+                    .map(i -> new OrderLine(i.getProductId(), i.getBrandName(), i.getProductName(), i.getCategory(),
+                            i.getColorHex(), i.getSize(), i.getUnitPrice(), i.getQuantity()))
+                    .toList());
+        }
+    }
+
+    /** 장바구니 상품을 주문합니다. 재고 차감, 주문 저장, 장바구니 비우기가 한 트랜잭션입니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Long place(Long memberId, Set<Long> cartItemIds, String receiverName, String phone, String address) {
+        List<CartItem> cartItems = cartItemRepository.findAllForUpdate(memberId, cartItemIds);
+        if (cartItems.size() != cartItemIds.size()) {
+            throw ApiException.conflict("장바구니가 변경되었습니다. 다시 확인해 주세요.");
+        }
+
+        var quantities = cartItems.stream()
+                .collect(Collectors.toMap(c -> c.getOption().getId(), CartItem::getQuantity));
+        var options = optionRepository.findAllForUpdate(quantities.keySet()).stream()
+                .collect(Collectors.toMap(ProductOption::getId, Function.identity(), (a, b) -> a, TreeMap::new));
+
+        Order order = new Order(memberRepository.getReferenceById(memberId),
+                receiverName.strip(), phone.strip(), address.strip());
+        var soldByProduct = new TreeMap<Long, Integer>();
+        options.forEach((id, option) -> {
+            int quantity = quantities.get(id);
+            option.decreaseStock(quantity);
+            order.addItem(option, quantity);
+            soldByProduct.merge(option.getProduct().getId(), quantity, Integer::sum);
+        });
+        orderRepository.save(order);
+        cartItemRepository.deleteAll(cartItems);
+        soldByProduct.forEach(productRepository::increaseSalesCount);
+        return order.getId();
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> list(Long memberId) {
+        return orderRepository.findByMemberIdOrderByIdDesc(memberId).stream().map(OrderResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse get(Long memberId, Long orderId) {
+        return orderRepository.findByIdAndMemberId(orderId, memberId).map(OrderResponse::from)
+                .orElseThrow(() -> ApiException.notFound("주문을 찾을 수 없습니다."));
+    }
+}
