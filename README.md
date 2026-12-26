@@ -70,6 +70,8 @@ npm run lint
 npm run build
 ```
 
+PR을 올리거나 `main`에 병합하면 GitHub Actions가 백엔드 테스트와 빌드, 프론트엔드 린트와 빌드를 자동으로 실행합니다.
+
 ## 작업 방식
 
 - 브랜치: GitHub Flow. `main`에서 `feat/...`, `fix/...` 브랜치를 만들고 PR로 병합합니다.
