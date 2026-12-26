@@ -144,3 +144,18 @@ test("로그인 뒤 돌아갈 주소로 다른 사이트를 넣어도 우리 사
     await expect(page).toHaveURL("/");
   }
 });
+
+test("장바구니에서 판매를 멈춘 상품은 링크 없이 알리고 주문하지 못하게 한다", async ({ page }) => {
+  await page.route("**/api/cart", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const lines = (await response.json()) as object[];
+    await route.fulfill({ response, json: lines.map((line) => ({ ...line, stock: 0, onSale: false })) });
+  });
+  await signUp(page);
+  await addToCart(page, TOTE);
+  const row = page.getByRole("main").getByRole("listitem").filter({ hasText: TOTE, visible: true });
+  await expect(row).toContainText("판매가 중지된 상품입니다.");
+  await expect(row.getByRole("link")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "모의 결제로 주문하기" })).toBeDisabled();
+});

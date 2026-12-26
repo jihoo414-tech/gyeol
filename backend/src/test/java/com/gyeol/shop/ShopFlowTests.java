@@ -2,6 +2,7 @@ package com.gyeol.shop;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -29,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -39,6 +41,7 @@ class ShopFlowTests {
     @Autowired MemberService memberService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
+    @Autowired AdminProductService productService;
     @Autowired BrandRepository brandRepository;
     @Autowired ProductRepository productRepository;
     @Autowired ProductOptionRepository optionRepository;
@@ -141,6 +144,89 @@ class ShopFlowTests {
         assertThat(successes(List.of(() -> order(buyer, itemId), () -> order(buyer, itemId)))).isEqualTo(1);
         assertThat(stock(optionId)).isEqualTo(4);
         assertThat(orderService.list(buyer.getId())).hasSize(1);
+    }
+
+    @Test
+    void 재고보다_많이_담겨도_수량을_하나씩_줄일_수_있다() {
+        LoginMember buyer = member();
+        Long optionId = option(10);
+        cartService.add(buyer.getId(), optionId, 10);
+        Long itemId = cartService.list(buyer.getId()).getFirst().id();
+        productService.adjustStock(optionId, -7);
+
+        cartService.changeQuantity(buyer.getId(), itemId, 9);
+        assertThat(cartService.list(buyer.getId()).getFirst().quantity()).isEqualTo(9);
+        assertThatThrownBy(() -> cartService.changeQuantity(buyer.getId(), itemId, 10)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> order(buyer, itemId)).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void 나눠_담아도_한_사이즈는_99개까지만_담는다() {
+        LoginMember buyer = member();
+        Long optionId = option(200);
+        cartService.add(buyer.getId(), optionId, 98);
+        cartService.add(buyer.getId(), optionId, 1);
+        assertThatThrownBy(() -> cartService.add(buyer.getId(), optionId, 1)).isInstanceOf(ApiException.class);
+        assertThat(cartService.list(buyer.getId()).getFirst().quantity()).isEqualTo(99);
+    }
+
+    @Test
+    void 판매를_멈춘_상품은_장바구니에_표시하고_이미_없는_줄은_지워도_된다() throws Exception {
+        LoginMember buyer = member();
+        Long optionId = option(5);
+        cartService.add(buyer.getId(), optionId, 1);
+        var line = cartService.list(buyer.getId()).getFirst();
+        assertThat(line.onSale()).isTrue();
+        productService.changeOnSale(line.productId(), false);
+        mvc.perform(get("/api/cart").with(user(buyer)))
+                .andExpect(jsonPath("$[0].onSale").value(false)).andExpect(jsonPath("$[0].stock").value(0));
+
+        var remove = delete("/api/cart/" + line.id()).with(csrf());
+        mvc.perform(remove.with(user(member()))).andExpect(status().isNoContent());
+        assertThat(cartService.list(buyer.getId())).hasSize(1);
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(delete("/api/cart/" + line.id()).with(csrf()).with(user(buyer))).andExpect(status().isNoContent());
+        }
+        assertThat(cartService.list(buyer.getId())).isEmpty();
+    }
+
+    @Test
+    void 같은_회원의_장바구니_요청과_주문이_겹쳐도_오류가_나지_않는다() throws Exception {
+        LoginMember buyer = member();
+        Long optionId = option(100000);
+        for (int round = 0; round < 40; round++) {
+            cartService.add(buyer.getId(), optionId, 2);
+            Long itemId = cartService.list(buyer.getId()).getFirst().id();
+            successes(List.of(
+                    () -> order(buyer, itemId),
+                    () -> {
+                        cartService.add(buyer.getId(), optionId, 1);
+                        return null;
+                    },
+                    () -> {
+                        cartService.changeQuantity(buyer.getId(), itemId, 1);
+                        return null;
+                    },
+                    () -> {
+                        cartService.remove(buyer.getId(), itemId);
+                        return null;
+                    }));
+        }
+        assertThat(cartService.list(buyer.getId())).hasSizeLessThanOrEqualTo(1);
+    }
+
+    @Test
+    void 쓸_수_없는_비밀번호는_가입할_때_막는다() throws Exception {
+        signUp("가".repeat(24)).andExpect(status().isCreated());
+        signUp("가".repeat(25)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("너무 깁니다")));
+        signUp("a".repeat(64)).andExpect(status().isCreated());
+        signUp(" ".repeat(8)).andExpect(status().isBadRequest());
+    }
+
+    private ResultActions signUp(String password) throws Exception {
+        return mvc.perform(post("/api/auth/signup").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"%s","password":"%s","name":"테스터"}""".formatted(email(), password)));
     }
 
     /** 동시에 실행하고 성공한 수를 셉니다. ApiException이 아닌 오류는 테스트 실패로 처리합니다. */

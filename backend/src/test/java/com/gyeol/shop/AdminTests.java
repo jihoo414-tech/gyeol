@@ -86,6 +86,9 @@ class AdminTests {
                 "{\"product\":" + info.formatted(name, 10) + ",\"options\":" + options.formatted("s") + "}"))
                 .andExpect(status().isConflict());
         mvc.perform(json(post("/api/admin/products"), admin,
+                "{\"product\":" + info.formatted(name, 10) + ",\"options\":" + options.formatted("Ｓ") + "}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("같은 사이즈가 이미 있습니다."));
+        mvc.perform(json(post("/api/admin/products"), admin,
                 "{\"product\":" + info.formatted(name, 91) + ",\"options\":" + options.formatted("M") + "}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(json(post("/api/admin/products"), admin,

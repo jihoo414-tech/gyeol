@@ -2,6 +2,7 @@ package com.gyeol.shop;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -16,6 +17,7 @@ import com.gyeol.shop.snap.ReportReason;
 import com.gyeol.shop.snap.SnapService;
 import com.gyeol.shop.snap.SnapSort;
 import com.gyeol.shop.snap.SnapStatus;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -30,9 +32,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -46,6 +50,8 @@ class SnapTests {
     @Autowired SnapService snapService;
     @Autowired BrandRepository brandRepository;
     @Autowired ProductRepository productRepository;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired TransactionTemplate transaction;
 
     @Test
     void 구매하지_않은_회원도_올리고_누구나_본다() throws Exception {
@@ -119,6 +125,34 @@ class SnapTests {
                 .andExpect(status().isNoContent());
         assertThat(snapService.detail(old, author).snap().likeCount()).isZero();
         assertThatThrownBy(() -> snapService.like(author, 999999L)).isInstanceOf(ApiException.class);
+    }
+
+    /** 스냅이 상품을 고른 순서로, 다른 작업이 반대 순서로 잠가 DB가 스냅 쪽을 되돌리는 상황입니다. */
+    @Test
+    void 상품을_바꾸는_작업과_겹쳐_실패하면_다시_시도하라고_안내한다() throws Exception {
+        LoginMember author = member("테스터");
+        Long first = product().getId();
+        Long second = product().getId();
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var upload = transaction.execute(tx -> {
+                // 바꾼 행이 많은 쪽을 남기므로 이 트랜잭션이 되돌려지지 않게 여러 번 바꿉니다.
+                for (int i = 0; i < 200; i++) {
+                    productRepository.changeSalesCount(second, 1);
+                }
+                var future = pool.submit(() -> upload(author, PNG, "", first, second));
+                waitUntilLocked(first);
+                productRepository.changeSalesCount(first, 1);
+                return future;
+            });
+            upload.get().andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("다른 요청과 겹쳤습니다. 다시 시도해 주세요."));
+        }
+        assertThat(snapService.mine(author.getId(), 0).totalItems()).isZero();
+    }
+
+    private void waitUntilLocked(Long productId) {
+        String sql = "select id from product where id = ? for update skip locked";
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForList(sql, productId).isEmpty());
     }
 
     @Test
