@@ -1,5 +1,5 @@
 import "server-only";
-import type { Page, Product, ProductDetail } from "./types";
+import type { Page, Product, ProductDetail, RankingItem } from "./types";
 
 const backendUrl = process.env.BACKEND_URL ?? "http://localhost:8080";
 
@@ -14,6 +14,12 @@ export async function getProducts(params: Record<string, string>): Promise<Page<
   const page = await get<Page<Product>>(`/api/products?${new URLSearchParams(params)}`);
   if (!page) throw new Error("상품 API를 찾을 수 없습니다.");
   return page;
+}
+
+export async function getRanking(params: Record<string, string>): Promise<RankingItem[]> {
+  const ranking = await get<RankingItem[]>(`/api/rankings?${new URLSearchParams(params)}`);
+  if (!ranking) throw new Error("랭킹 API를 찾을 수 없습니다.");
+  return ranking;
 }
 
 export function getProduct(id: string) {

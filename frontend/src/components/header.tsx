@@ -30,6 +30,12 @@ export function Header() {
           <Link href="/products" className="shrink-0 py-2 hover:text-cobalt">
             전체
           </Link>
+          <Link href="/rankings" className="shrink-0 py-2 hover:text-cobalt">
+            랭킹
+          </Link>
+          <Link href="/coupons" className="shrink-0 py-2 hover:text-cobalt">
+            쿠폰
+          </Link>
           {CATEGORIES.map((c) => (
             <Link key={c.value} href={`/products?category=${c.value}`} className="shrink-0 py-2 hover:text-cobalt">
               {c.label}

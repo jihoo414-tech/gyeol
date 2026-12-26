@@ -48,6 +48,14 @@ export function OrderDetail({ id }: { id: string }) {
         <dd>{order.phone}</dd>
         <dt className="text-muted">주소</dt>
         <dd>{order.address}</dd>
+        {order.couponName && (
+          <>
+            <dt className="text-muted">쿠폰 할인</dt>
+            <dd>
+              −{won(order.discountPrice)} ({order.couponName})
+            </dd>
+          </>
+        )}
         <dt className="text-muted">결제 금액</dt>
         <dd className="text-xl font-semibold">{won(order.totalPrice)} (모의 결제)</dd>
       </dl>

@@ -7,12 +7,14 @@ import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { useSession } from "@/components/session";
 import { api, errorMessage } from "@/lib/client-api";
-import { won, type CartLine } from "@/lib/types";
+import { couponDiscount, won, type CartLine, type MyCoupon } from "@/lib/types";
 
 export function CartView() {
   const router = useRouter();
   const { refresh } = useSession();
   const { data: lines, error: loadError, load } = useMemberData<CartLine[]>("/api/cart");
+  const { data: coupons, load: loadCoupons } = useMemberData<MyCoupon[]>("/api/coupons/mine");
+  const [couponId, setCouponId] = useState("");
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -31,6 +33,10 @@ export function CartView() {
 
   const chosen = lines.filter((line) => !excluded.has(line.id));
   const total = chosen.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+  const usable = (coupons ?? []).filter((c) => !c.used && !c.expired);
+  // 상품을 빼서 최소 주문 금액에 못 미치면 쿠폰을 적용하지 않습니다.
+  const applied = usable.find((c) => String(c.id) === couponId && total >= c.coupon.minOrderPrice);
+  const discount = applied ? couponDiscount(applied.coupon, total) : 0;
   const short = chosen.find((line) => line.quantity > line.stock);
 
   async function change(action: () => Promise<void>) {
@@ -41,7 +47,7 @@ export function CartView() {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      await Promise.all([load(), refresh()]);
+      await Promise.all([load(), loadCoupons(), refresh()]);
       setBusy(false);
     }
   }
@@ -59,6 +65,7 @@ export function CartView() {
       const created = await api<{ id: number }>("/api/orders", "POST", {
         ...shipping,
         cartItemIds: chosen.map((line) => line.id),
+        memberCouponId: applied?.id,
       });
       router.push(`/orders/${created.id}`);
     });
@@ -157,10 +164,35 @@ export function CartView() {
           주소
           <input name="address" required maxLength={200} autoComplete="street-address" className="field" />
         </label>
-        <div className="flex items-baseline justify-between border-t border-line pt-5">
-          <span>주문 금액 ({chosen.length}종)</span>
-          <strong className="text-2xl">{won(total)}</strong>
-        </div>
+        <label className="block">
+          쿠폰
+          <select
+            value={applied ? couponId : ""}
+            onChange={(event) => setCouponId(event.target.value)}
+            disabled={usable.length === 0}
+            className="field"
+          >
+            <option value="">{usable.length === 0 ? "쓸 수 있는 쿠폰이 없습니다" : "사용 안 함"}</option>
+            {usable.map(({ id, coupon }) => (
+              <option key={id} value={id} disabled={total < coupon.minOrderPrice}>
+                {coupon.name}
+                {total < coupon.minOrderPrice && ` (${won(coupon.minOrderPrice)} 이상)`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <dl className="grid grid-cols-[1fr_auto] items-baseline gap-y-2 border-t border-line pt-5">
+          <dt>상품 금액 ({chosen.length}종)</dt>
+          <dd className="text-right">{won(total)}</dd>
+          {applied && (
+            <>
+              <dt>쿠폰 할인</dt>
+              <dd className="text-right text-cobalt">−{won(discount)}</dd>
+            </>
+          )}
+          <dt>결제 금액</dt>
+          <dd className="text-right text-2xl font-semibold">{won(total - discount)}</dd>
+        </dl>
         {(error || loadError) && (
           <p role="alert" className="text-alert">
             {error || loadError}
