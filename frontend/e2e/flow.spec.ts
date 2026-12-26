@@ -107,7 +107,7 @@ test("로그아웃하고 다른 회원이 로그인하면 앞사람의 주문이
 });
 
 test("보던 마지막 페이지가 없어지면 남은 페이지로 옮긴다", async ({ page }) => {
-  const entry = { id: 1, type: "REVIEW_REWARD", amount: 500, orderId: null, productId: 1, createdAt: "2026-01-01T00:00:00Z" };
+  const entry = { id: 1, type: "REVIEW_REWARD", amount: 500, orderId: null, productId: 1, productOnSale: true, createdAt: "2026-01-01T00:00:00Z" };
   await page.route("**/api/points?page=*", (route) => {
     const first = route.request().url().endsWith("page=0");
     // 1페이지를 볼 때는 2페이지까지 있었지만, 넘어가 보니 없어진 상황입니다.
