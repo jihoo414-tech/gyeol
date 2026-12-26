@@ -9,9 +9,14 @@ export default function OrdersPage() {
     <div className="mx-auto max-w-3xl px-4 pt-12">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6">
         <h1 className="font-display text-4xl font-bold">주문 내역</h1>
-        <Link href="/addresses" className="py-2 underline underline-offset-4 hover:text-cobalt">
-          배송지 관리
-        </Link>
+        <div className="flex gap-x-5">
+          <Link href="/questions" className="py-2 underline underline-offset-4 hover:text-cobalt">
+            내 문의
+          </Link>
+          <Link href="/addresses" className="py-2 underline underline-offset-4 hover:text-cobalt">
+            배송지 관리
+          </Link>
+        </div>
       </div>
       <OrderList />
     </div>

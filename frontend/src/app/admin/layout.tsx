@@ -20,6 +20,9 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         <Link href="/admin/coupons" className="py-2 hover:text-cobalt">
           쿠폰
         </Link>
+        <Link href="/admin/questions" className="py-2 hover:text-cobalt">
+          문의
+        </Link>
       </nav>
       <AdminGate>{children}</AdminGate>
     </div>
