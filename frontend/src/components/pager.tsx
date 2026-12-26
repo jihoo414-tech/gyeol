@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 export function Pager({
   label,
   page,
@@ -9,6 +11,12 @@ export function Pager({
   totalPages: number;
   onChange: (page: number) => void;
 }) {
+  // 마지막 페이지의 항목을 모두 처리해 그 페이지가 없어지면 남은 페이지로 옮깁니다.
+  const lastPage = Math.max(totalPages - 1, 0);
+  useEffect(() => {
+    if (page > lastPage) onChange(lastPage);
+  }, [page, lastPage, onChange]);
+
   if (totalPages <= 1) return null;
   const button = "min-h-11 cursor-pointer px-3 hover:text-cobalt disabled:cursor-not-allowed disabled:text-line";
   return (

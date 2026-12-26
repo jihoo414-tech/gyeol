@@ -75,7 +75,7 @@ export function OrderAdmin() {
                     {order.receiverName}, {order.phone}, {order.address}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="sm:text-right">
                   <p className={order.status === "CANCELED" ? "text-alert" : "font-semibold"}>
                     {ORDER_STATUS[order.status]}
                   </p>

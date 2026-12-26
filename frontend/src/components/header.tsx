@@ -18,8 +18,9 @@ export function Header() {
       // 함께 쓰는 컴퓨터에서 다음 사람에게 보이지 않게 합니다.
       clearRecent();
     } finally {
-      await refresh();
+      // 회원 화면을 먼저 떠나야 그 화면이 로그인 화면으로 보내지 않습니다.
       router.push("/");
+      await refresh();
     }
   }
 

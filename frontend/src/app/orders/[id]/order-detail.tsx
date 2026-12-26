@@ -24,6 +24,10 @@ export function OrderDetail({ id }: { id: string }) {
   const canceled = order.status === "CANCELED";
   const canCancel = order.status === "PAID" || order.status === "PREPARING";
   const step = SHIPPING_STEPS.indexOf(order.status);
+  const refunds = order.items.flatMap((item) => item.returns).filter((info) => info.status === "COMPLETED");
+  const refundPrice = refunds.reduce((sum, info) => sum + info.refundPrice, 0);
+  const refundPoints = refunds.reduce((sum, info) => sum + info.refundPoints, 0);
+  const revokedPoints = refunds.reduce((sum, info) => sum + info.revokedPoints, 0);
 
   async function cancel() {
     if (!window.confirm("주문을 취소할까요? 취소하면 되돌릴 수 없습니다.")) return;
@@ -72,12 +76,17 @@ export function OrderDetail({ id }: { id: string }) {
               sizes="80px"
               className="h-24 w-20 shrink-0"
             />
-            <div className="flex-1">
-              <p className="text-sm text-muted">{item.brand}</p>
-              <p>{item.name}</p>
-              <p className="text-sm text-muted">
-                사이즈 {item.size}, {item.quantity}개
-              </p>
+            <div className="min-w-0 flex-1">
+              <div className="flex justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-sm text-muted">{item.brand}</p>
+                  <p>{item.name}</p>
+                  <p className="text-sm text-muted">
+                    사이즈 {item.size}, {item.quantity}개
+                  </p>
+                </div>
+                <p className="shrink-0 font-semibold">{won(item.unitPrice * item.quantity)}</p>
+              </div>
               {!canceled && (
                 <Link
                   href={`/products/${item.productId}#reviews`}
@@ -95,7 +104,6 @@ export function OrderDetail({ id }: { id: string }) {
                 reload={load}
               />
             </div>
-            <p className="font-semibold">{won(item.unitPrice * item.quantity)}</p>
           </li>
         ))}
       </ul>
@@ -110,7 +118,7 @@ export function OrderDetail({ id }: { id: string }) {
           <>
             <dt className="text-muted">쿠폰 할인</dt>
             <dd>
-              −{won(order.discountPrice)} ({order.couponName})
+              −{won(order.discountPrice)} ({order.couponName}){canceled && ", 쿠폰은 돌려드렸습니다"}
             </dd>
           </>
         )}
@@ -125,12 +133,22 @@ export function OrderDetail({ id }: { id: string }) {
         )}
         <dt className="text-muted">{canceled ? "취소 금액" : "결제 금액"}</dt>
         <dd className="text-xl font-semibold">{won(order.totalPrice)} (모의 결제)</dd>
+        {(refundPrice > 0 || refundPoints > 0) && (
+          <>
+            <dt className="text-muted">반품 환불</dt>
+            <dd>
+              {won(refundPrice)}
+              {refundPoints > 0 && `, 적립금 ${won(refundPoints)}`}
+            </dd>
+          </>
+        )}
         {!canceled && order.rewardPoints > 0 && (
           <>
             <dt className="text-muted">구매 적립</dt>
             <dd>
               {won(order.rewardPoints)}
               {order.status !== "DELIVERED" && " (배송이 끝나면 적립)"}
+              {revokedPoints > 0 && ` (반품으로 ${won(revokedPoints)} 취소)`}
             </dd>
           </>
         )}
