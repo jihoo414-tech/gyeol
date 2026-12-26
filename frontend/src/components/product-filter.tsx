@@ -108,6 +108,7 @@ export function ProductFilter({
         <Form action={path} className="grid gap-8 pt-4 pb-8 md:grid-cols-2">
           <input type="hidden" name="sort" value={catalog.sort} />
           {catalog.category && <input type="hidden" name="category" value={catalog.category} />}
+          {catalog.subCategory && <input type="hidden" name="subCategory" value={catalog.subCategory} />}
           {catalog.q && <input type="hidden" name="q" value={catalog.q} />}
           {showBrands && brandItems.length > 0 && (
             <Choices title="브랜드" name="brand" items={brandItems} selected={brands} />

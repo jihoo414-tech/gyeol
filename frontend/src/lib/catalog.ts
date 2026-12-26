@@ -1,4 +1,4 @@
-import { CATEGORIES, SORTS } from "./types";
+import { CATEGORIES, SORTS, SUB_CATEGORIES } from "./types";
 
 type RawParams = Record<string, string | string[] | undefined>;
 
@@ -21,8 +21,10 @@ export function readCatalog(raw: RawParams) {
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
     [minPrice, maxPrice] = [maxPrice, minPrice];
   }
+  const category = CATEGORIES.find((c) => c.value === raw.category)?.value;
   return {
-    category: CATEGORIES.find((c) => c.value === raw.category)?.value,
+    category,
+    subCategory: SUB_CATEGORIES.find((s) => s.value === raw.subCategory && s.category === category)?.value,
     q: typeof raw.q === "string" ? raw.q.trim().slice(0, 50) : "",
     sort: (SORTS.find((s) => s.value === raw.sort) ?? SORTS[0]).value,
     page: /^\d{1,6}$/.test(String(raw.page)) ? Number(raw.page) : 0,
@@ -40,6 +42,7 @@ export function catalogHref(path: string, catalog: Catalog, changes: Partial<Cat
   const next = { ...catalog, page: 0, ...changes };
   const params = new URLSearchParams({ sort: next.sort });
   if (next.category) params.set("category", next.category);
+  if (next.subCategory) params.set("subCategory", next.subCategory);
   if (next.q) params.set("q", next.q);
   next.brands.forEach((brand) => params.append("brand", brand));
   next.sizes.forEach((size) => params.append("size", size));
@@ -53,6 +56,7 @@ export function catalogHref(path: string, catalog: Catalog, changes: Partial<Cat
 export function catalogQuery(catalog: Catalog, pageSize: number) {
   const params = new URLSearchParams({ sort: catalog.sort, page: String(catalog.page), size: String(pageSize) });
   if (catalog.category) params.set("category", catalog.category);
+  if (catalog.subCategory) params.set("subCategory", catalog.subCategory);
   if (catalog.q) params.set("q", catalog.q);
   catalog.brands.forEach((brand) => params.append("brandId", brand));
   catalog.sizes.forEach((size) => params.append("sizes", size));

@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { catalogHref, catalogQuery, type Catalog } from "@/lib/catalog";
 import { getFilterOptions, getProducts } from "@/lib/server-api";
-import { SORTS } from "@/lib/types";
+import { SORTS, SUB_CATEGORIES } from "@/lib/types";
 import { ProductGrid } from "./product-card";
 import { ProductFilter } from "./product-filter";
 
 const PAGE_SIZE = 12;
+const tab = "py-2 text-muted hover:text-cobalt aria-[current]:font-semibold aria-[current]:text-ink";
 
 /** 정렬, 필터, 상품, 페이지 이동. brandId를 넘기면 그 브랜드 상품만 보여 줍니다. */
 export async function ProductCatalog({ path, catalog, brandId }: { path: string; catalog: Catalog; brandId?: string }) {
   const scope: Record<string, string> = {};
   if (catalog.category) scope.category = catalog.category;
+  if (catalog.subCategory) scope.subCategory = catalog.subCategory;
   if (catalog.q) scope.q = catalog.q;
   if (brandId) scope.brandId = brandId;
   const [result, options] = await Promise.all([
@@ -18,8 +20,34 @@ export async function ProductCatalog({ path, catalog, brandId }: { path: string;
     getFilterOptions(scope),
   ]);
 
+  // 상품이 없어도 지금 고른 하위 분류는 남겨서 어디에 있는지 보이게 합니다.
+  const subCategories = catalog.category
+    ? SUB_CATEGORIES.filter((s) => options.subCategories.includes(s.value) || s.value === catalog.subCategory)
+    : [];
+
   return (
     <>
+      {subCategories.length > 0 && (
+        <nav aria-label="하위 분류" className="mt-5 flex flex-wrap gap-x-5 text-sm">
+          <Link
+            href={catalogHref(path, catalog, { subCategory: undefined })}
+            aria-current={catalog.subCategory ? undefined : "true"}
+            className={tab}
+          >
+            전체
+          </Link>
+          {subCategories.map((s) => (
+            <Link
+              key={s.value}
+              href={catalogHref(path, catalog, { subCategory: s.value })}
+              aria-current={s.value === catalog.subCategory ? "true" : undefined}
+              className={tab}
+            >
+              {s.label}
+            </Link>
+          ))}
+        </nav>
+      )}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line pb-3 text-sm">
         <p className="text-muted">상품 {result.totalItems}개</p>
         <nav aria-label="정렬" className="flex flex-wrap gap-x-5">
@@ -28,7 +56,7 @@ export async function ProductCatalog({ path, catalog, brandId }: { path: string;
               key={s.value}
               href={catalogHref(path, catalog, { sort: s.value })}
               aria-current={s.value === catalog.sort ? "true" : undefined}
-              className="py-2 text-muted hover:text-cobalt aria-[current]:font-semibold aria-[current]:text-ink"
+              className={tab}
             >
               {s.label}
             </Link>

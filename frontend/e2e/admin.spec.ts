@@ -24,6 +24,7 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await page.getByRole("link", { name: "상품 등록" }).click();
   await page.getByLabel("브랜드").fill("소금창고");
   await page.getByLabel("상품 이름").fill(name);
+  await page.locator("select[name=subCategory]").selectOption({ label: "셔츠" });
   await page.getByLabel("정가(원)").fill("50000");
   await page.getByLabel("설명").fill("테스트로 만든 상품입니다.");
   await page.getByLabel("사이즈", { exact: true }).fill("M");
@@ -43,6 +44,7 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await page.getByRole("link", { name: "상점에서 보기" }).click();
   // 숨겨진 이전 화면에도 같은 글자가 있을 수 있어, 상점 화면에만 있는 버튼으로 이동을 확인합니다.
   await expect(page.getByRole("button", { name: "장바구니 담기" })).toBeVisible();
+  await expect(main.getByRole("navigation", { name: "상품 위치" })).toContainText("셔츠");
   await expect(main.getByText("40,000원").filter({ visible: true })).toBeVisible();
   const shopUrl = page.url();
 

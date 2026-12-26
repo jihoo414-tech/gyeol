@@ -46,3 +46,25 @@ test("브랜드 화면에서 그 브랜드 상품만 본다", async ({ page }) =
   await page.goto("/brands/999999");
   await expect(page.getByRole("heading", { name: "찾는 페이지가 없습니다" })).toBeVisible();
 });
+
+test("하위 분류로 좁히고 다른 하위 분류로 옮긴다", async ({ page }) => {
+  await page.goto("/products?category=OUTER");
+  const main = page.getByRole("main");
+  const subCategories = main.getByRole("navigation", { name: "하위 분류" });
+  await subCategories.getByRole("link", { name: "코트" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "코트" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "소프트 울 하프 코트" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "경량 패딩 재킷" })).toHaveCount(0);
+
+  // 필터를 적용해도 하위 분류가 남아 있어야 합니다.
+  await main.getByText("필터", { exact: true }).click();
+  await main.getByLabel("최저 가격(원)").fill("100000");
+  await main.getByRole("button", { name: "필터 적용하기" }).click();
+  await expect(page).toHaveURL(/subCategory=COAT.*minPrice=100000/);
+
+  await subCategories.getByRole("link", { name: "패딩" }).click();
+  await expect(page).toHaveURL(/subCategory=PADDING.*minPrice=100000/);
+  await main.getByRole("link", { name: "경량 패딩 재킷" }).click();
+  await main.getByRole("navigation", { name: "상품 위치" }).getByRole("link", { name: "패딩" }).click();
+  await expect(page).toHaveURL(/category=OUTER&subCategory=PADDING$/);
+});
