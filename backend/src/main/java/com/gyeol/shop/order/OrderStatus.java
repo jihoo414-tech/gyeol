@@ -1,8 +1,28 @@
 package com.gyeol.shop.order;
 
+/** PAID → PREPARING → SHIPPING → DELIVERED 순서로만 바뀌고, 배송을 시작하기 전까지 취소할 수 있습니다. */
 public enum OrderStatus {
     /** 모의 결제 완료 */
     PAID,
+    /** 배송 준비 중 */
+    PREPARING,
+    /** 배송 중 */
+    SHIPPING,
+    /** 배송 완료 */
+    DELIVERED,
     /** 주문 취소. 재고와 쿠폰을 되돌린 상태 */
-    CANCELED
+    CANCELED;
+
+    boolean canCancel() {
+        return this == PAID || this == PREPARING;
+    }
+
+    boolean canChangeTo(OrderStatus next) {
+        return switch (this) {
+            case PAID -> next == PREPARING;
+            case PREPARING -> next == SHIPPING;
+            case SHIPPING -> next == DELIVERED;
+            case DELIVERED, CANCELED -> false;
+        };
+    }
 }
