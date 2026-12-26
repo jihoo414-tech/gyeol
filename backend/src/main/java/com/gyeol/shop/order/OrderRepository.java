@@ -3,6 +3,8 @@ package com.gyeol.shop.order;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -13,10 +15,18 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByIdAndMemberId(Long id, Long memberId);
 
-    boolean existsByMemberIdAndStatusAndItemsProductId(Long memberId, OrderStatus status, Long productId);
+    boolean existsByMemberIdAndStatusNotAndItemsProductId(Long memberId, OrderStatus status, Long productId);
 
-    /** 취소 버튼을 두 번 눌러도 재고가 한 번만 돌아오도록 주문 행을 잠급니다. */
+    /** 취소를 두 번 누르거나 취소와 배송 시작이 겹쳐도 하나만 되도록 주문 행을 잠급니다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id and o.member.id = :memberId")
     Optional<Order> findForUpdate(Long id, Long memberId);
+
+    /** 관리자용. 회원을 가리지 않습니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findForUpdate(Long id);
+
+    @Query("select o from Order o where :status is null or o.status = :status")
+    Page<Order> findAllByStatus(OrderStatus status, Pageable pageable);
 }

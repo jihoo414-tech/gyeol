@@ -15,16 +15,19 @@ import com.gyeol.shop.member.LoginMember;
 import com.gyeol.shop.member.MemberService;
 import com.gyeol.shop.member.Role;
 import com.gyeol.shop.order.OrderService;
+import com.gyeol.shop.order.OrderStatus;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
 import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.review.ReviewService;
 import com.gyeol.shop.wish.WishService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -49,6 +52,7 @@ class AdminTests {
     @Autowired OrderService orderService;
     @Autowired CouponService couponService;
     @Autowired CouponRepository couponRepository;
+    @Autowired ReviewService reviewService;
     @Autowired WishService wishService;
     @Autowired ProductRepository productRepository;
     @Autowired TransactionTemplate transaction;
@@ -214,6 +218,84 @@ class AdminTests {
         mvc.perform(json(post("/api/admin/coupons/" + id + "/stop"), admin, "{}")).andExpect(status().isNoContent());
         assertThatThrownBy(() -> couponService.issue(member().getId(), id)).isInstanceOf(ApiException.class);
         assertThat(couponService.mine(early.getId())).noneMatch(c -> c.used() || c.expired());
+    }
+
+    @Test
+    void 배송은_한_단계씩_나아가고_시작하면_취소할_수_없다() throws Exception {
+        LoginMember admin = admin();
+        LoginMember buyer = member();
+        Long productId = product(5);
+        Long id = buy(buyer, productId);
+        String url = "/api/admin/orders/" + id + "/status";
+
+        mvc.perform(json(put(url), buyer, "{\"status\":\"PREPARING\"}")).andExpect(status().isForbidden());
+        mvc.perform(json(put(url), admin, "{\"status\":\"SHIPPING\"}")).andExpect(status().isConflict());
+        mvc.perform(json(put(url), admin, "{\"status\":\"CANCELED\"}")).andExpect(status().isConflict());
+        for (String next : List.of("PREPARING", "SHIPPING")) {
+            mvc.perform(json(put(url), admin, "{\"status\":\"" + next + "\"}")).andExpect(status().isNoContent());
+        }
+        mvc.perform(json(put(url), admin, "{\"status\":\"SHIPPING\"}")).andExpect(status().isConflict());
+        mvc.perform(json(post("/api/orders/" + id + "/cancel"), buyer, "{}")).andExpect(status().isConflict());
+        assertThat(productService.get(productId).options().getFirst().stock()).isEqualTo(4);
+        mvc.perform(json(put(url), admin, "{\"status\":\"DELIVERED\"}")).andExpect(status().isNoContent());
+
+        // 배송이 진행되어도 구매한 회원은 리뷰를 쓸 수 있습니다.
+        assertThat(reviewService.mine(buyer.getId(), productId).purchased()).isTrue();
+        mvc.perform(get("/api/admin/orders").param("status", "DELIVERED").with(user(admin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(id));
+        assertThat(orderService.listAll(OrderStatus.SHIPPING, 0).items()).noneMatch(o -> o.id().equals(id));
+        mvc.perform(json(put("/api/admin/orders/999999/status"), admin, "{\"status\":\"PREPARING\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 배송을_준비하는_동안은_취소할_수_있다() {
+        LoginMember buyer = member();
+        Long productId = product(5);
+        Long id = buy(buyer, productId);
+        orderService.changeStatus(id, OrderStatus.PREPARING);
+        orderService.cancel(buyer.getId(), id);
+        assertThat(productService.get(productId).options().getFirst().stock()).isEqualTo(5);
+        assertThatThrownBy(() -> orderService.changeStatus(id, OrderStatus.SHIPPING))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void 취소와_배송_시작이_겹치면_하나만_된다() throws Exception {
+        LoginMember buyer = member();
+        Long productId = product(50);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 10; i++) {
+                int before = productService.get(productId).options().getFirst().stock();
+                Long id = buy(buyer, productId);
+                orderService.changeStatus(id, OrderStatus.PREPARING);
+                var start = new CyclicBarrier(2);
+                var ship = pool.submit(() -> succeeds(start, () -> orderService.changeStatus(id, OrderStatus.SHIPPING)));
+                var cancel = pool.submit(() -> succeeds(start, () -> orderService.cancel(buyer.getId(), id)));
+
+                assertThat(ship.get()).isNotEqualTo(cancel.get());
+                boolean canceled = cancel.get();
+                assertThat(orderService.get(buyer.getId(), id).status())
+                        .isEqualTo(canceled ? OrderStatus.CANCELED : OrderStatus.SHIPPING);
+                assertThat(productService.get(productId).options().getFirst().stock())
+                        .isEqualTo(canceled ? before : before - 1);
+            }
+        }
+    }
+
+    private static boolean succeeds(CyclicBarrier start, Runnable task) throws Exception {
+        start.await();
+        try {
+            task.run();
+            return true;
+        } catch (ApiException e) {
+            return false;
+        }
+    }
+
+    private Long buy(LoginMember buyer, Long productId) {
+        cartService.add(buyer.getId(), option(productId), 1);
+        return order(buyer, cartService.list(buyer.getId()).getFirst().id(), null);
     }
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, LoginMember member,

@@ -91,7 +91,8 @@ public class ReviewService {
 
     /** 취소한 주문은 구매로 치지 않습니다. 이미 쓴 리뷰는 취소해도 남습니다. */
     private boolean purchased(Long memberId, Long productId) {
-        return orderRepository.existsByMemberIdAndStatusAndItemsProductId(memberId, OrderStatus.PAID, productId);
+        return orderRepository.existsByMemberIdAndStatusNotAndItemsProductId(
+                memberId, OrderStatus.CANCELED, productId);
     }
 
     private void requireProduct(Long productId) {

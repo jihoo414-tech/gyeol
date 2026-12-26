@@ -13,7 +13,7 @@ import lombok.*;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "orders")
+@Table(name = "orders", indexes = @Index(name = "idx_orders_status", columnList = "status"))
 public class Order {
 
     @Id
@@ -83,10 +83,20 @@ public class Order {
         totalPrice -= discountPrice;
     }
 
+    void changeStatus(OrderStatus next) {
+        if (!status.canChangeTo(next)) {
+            throw ApiException.conflict("주문 상태가 이미 바뀌었거나 바꿀 수 없는 단계입니다. 새로고침해 주세요.");
+        }
+        status = next;
+    }
+
     /** 주문 금액과 쿠폰 이름은 내역으로 남깁니다. */
     void cancel() {
         if (status == OrderStatus.CANCELED) {
             throw ApiException.conflict("이미 취소한 주문입니다.");
+        }
+        if (!status.canCancel()) {
+            throw ApiException.conflict("배송을 시작한 주문은 취소할 수 없습니다.");
         }
         status = OrderStatus.CANCELED;
         if (memberCoupon != null) {

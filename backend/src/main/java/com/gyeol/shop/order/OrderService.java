@@ -3,6 +3,7 @@ package com.gyeol.shop.order;
 import com.gyeol.shop.cart.CartItem;
 import com.gyeol.shop.cart.CartItemRepository;
 import com.gyeol.shop.common.ApiException;
+import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.coupon.MemberCouponRepository;
 import com.gyeol.shop.member.MemberRepository;
 import com.gyeol.shop.product.Category;
@@ -16,6 +17,8 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class OrderService {
+
+    private static final int ADMIN_PAGE_SIZE = 20;
 
     private final OrderRepository orderRepository;
     private final CartItemRepository cartItemRepository;
@@ -111,6 +116,20 @@ public class OrderService {
     public OrderResponse get(Long memberId, Long orderId) {
         return orderRepository.findByIdAndMemberId(orderId, memberId).map(OrderResponse::from)
                 .orElseThrow(OrderService::notFound);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<OrderResponse> listAll(OrderStatus status, int page) {
+        if (page < 0) {
+            throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
+        }
+        var pageable = PageRequest.of(page, ADMIN_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
+        return PageResponse.from(orderRepository.findAllByStatus(status, pageable).map(OrderResponse::from));
+    }
+
+    @Transactional
+    public void changeStatus(Long orderId, OrderStatus next) {
+        orderRepository.findForUpdate(orderId).orElseThrow(OrderService::notFound).changeStatus(next);
     }
 
     private static ApiException notFound() {
