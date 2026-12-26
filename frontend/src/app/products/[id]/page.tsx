@@ -6,6 +6,7 @@ import { WishButton } from "@/components/wish-button";
 import { getProduct } from "@/lib/server-api";
 import { CATEGORIES } from "@/lib/types";
 import { BuyBox } from "./buy-box";
+import { Questions } from "./questions";
 import { Reviews } from "./reviews";
 
 export default async function ProductPage({ params }: PageProps<"/products/[id]">) {
@@ -40,6 +41,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
         <BuyBox productId={product.id} options={options} />
       </div>
       <Reviews productId={product.id} />
+      <Questions productId={product.id} />
     </article>
   );
 }

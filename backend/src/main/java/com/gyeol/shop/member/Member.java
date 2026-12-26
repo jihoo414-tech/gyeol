@@ -36,4 +36,10 @@ public class Member {
         member.role = Role.ADMIN;
         return member;
     }
+
+    /** 누구나 보는 화면에 쓰는 이름. 첫 글자만 남깁니다. */
+    public String getMaskedName() {
+        int first = name.offsetByCodePoints(0, 1);
+        return name.substring(0, first) + "*".repeat(Math.max(1, name.codePointCount(first, name.length())));
+    }
 }

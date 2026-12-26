@@ -96,6 +96,27 @@ export type ProductReviews = { averageRating: number | null; reviews: Page<Revie
 
 export type MyReview = { purchased: boolean; review: Review | null };
 
+/** 볼 수 없는 비밀글이면 content와 answer가 null입니다. */
+export type Question = {
+  id: number;
+  content: string | null;
+  secret: boolean;
+  author: string;
+  createdAt: string;
+  answered: boolean;
+  answer: string | null;
+  answeredAt: string | null;
+  mine: boolean;
+};
+
+export type ProductQuestion = {
+  question: Question;
+  productId: number;
+  brand: string;
+  productName: string;
+  onSale: boolean;
+};
+
 export type Coupon = {
   id: number;
   name: string;

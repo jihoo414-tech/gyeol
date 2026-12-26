@@ -29,7 +29,7 @@ public class ReviewService {
     public record ReviewResponse(Long id, int rating, String content, String author, Instant createdAt) {
         static ReviewResponse from(Review r) {
             return new ReviewResponse(r.getId(), r.getRating(), r.getContent(),
-                    mask(r.getMember().getName()), r.getCreatedAt());
+                    r.getMember().getMaskedName(), r.getCreatedAt());
         }
     }
 
@@ -103,11 +103,5 @@ public class ReviewService {
 
     private static ApiException duplicate() {
         return ApiException.conflict("이미 이 상품의 리뷰를 썼습니다.");
-    }
-
-    /** 누구나 보는 화면이므로 이름은 첫 글자만 남깁니다. */
-    private static String mask(String name) {
-        int first = name.offsetByCodePoints(0, 1);
-        return name.substring(0, first) + "*".repeat(Math.max(1, name.codePointCount(first, name.length())));
     }
 }
