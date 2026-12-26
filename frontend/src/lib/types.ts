@@ -15,6 +15,9 @@ export const SORTS = [
   { value: "PRICE_DESC", label: "높은 가격순" },
 ] as const;
 
+/** 한정 발매 정보. opened는 서버가 응답할 때 판매를 시작했는지입니다. */
+export type Release = { opensAt: string; limitPerMember: number; opened: boolean };
+
 export type Product = {
   id: number;
   brand: string;
@@ -27,6 +30,8 @@ export type Product = {
   /** 리뷰가 없으면 null */
   averageRating: number | null;
   reviewCount: number;
+  /** 한정 발매가 아니면 null */
+  release: Release | null;
 };
 
 export type ProductOption = { id: number; size: string; stock: number };
@@ -52,6 +57,7 @@ export type CartLine = {
   unitPrice: number;
   quantity: number;
   stock: number;
+  release: Release | null;
 };
 
 export type Address = { id: number; receiverName: string; phone: string; address: string; isDefault: boolean };
@@ -109,7 +115,7 @@ export type AdminReturn = {
 };
 
 /** returnableQuantity는 지금 반품을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
-export type OrderItem = Omit<CartLine, "stock"> & { returnableQuantity: number; returns: ReturnInfo[] };
+export type OrderItem = Omit<CartLine, "stock" | "release"> & { returnableQuantity: number; returns: ReturnInfo[] };
 
 export type Order = {
   id: number;

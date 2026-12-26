@@ -13,6 +13,15 @@ export async function signUp(page: Page, next = "/") {
   await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
 }
 
+/** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
+export async function signInAsAdmin(page: Page, next: string) {
+  await page.goto(`/login?next=${next}`);
+  await page.getByLabel("이메일").fill("admin@example.com");
+  await page.getByLabel("비밀번호").fill("admin-pass-1");
+  await page.getByRole("main").getByRole("button", { name: "로그인" }).click();
+  await expect(page.getByRole("link", { name: "관리", exact: true })).toBeVisible();
+}
+
 export async function openProduct(page: Page, name: string) {
   await page.goto(`/products?q=${encodeURIComponent(name)}`);
   await page.getByRole("main").getByRole("link", { name }).click();

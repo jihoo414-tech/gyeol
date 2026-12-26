@@ -1,15 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { addToCart, placeOrder, signUp } from "./helpers";
-
-/** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
-async function signInAsAdmin(page: Page, next: string) {
-  await page.goto(`/login?next=${next}`);
-  await page.getByLabel("이메일").fill("admin@example.com");
-  await page.getByLabel("비밀번호").fill("admin-pass-1");
-  await page.getByRole("main").getByRole("button", { name: "로그인" }).click();
-  await expect(page.getByRole("link", { name: "관리", exact: true })).toBeVisible();
-}
+import { expect, test } from "@playwright/test";
+import { addToCart, placeOrder, signInAsAdmin, signUp } from "./helpers";
 
 test("일반 회원은 관리 화면을 볼 수 없다", async ({ page }) => {
   await signUp(page);

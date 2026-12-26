@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { won, type Product } from "@/lib/types";
+import { orderDate, won, type Product } from "@/lib/types";
 import { GarmentTile } from "./garment";
 import { WishButton } from "./wish-button";
 
@@ -57,6 +57,11 @@ export function ProductGrid({ products, sold }: { products: Product[]; sold?: nu
             <p className="mb-1 underline-offset-4 group-hover:underline">{product.name}</p>
             <Price product={product} />
             <Rating product={product} />
+            {product.release && (
+              <p className="mt-1 text-sm font-semibold text-cobalt">
+                {product.release.opened ? "한정 발매" : `${orderDate(product.release.opensAt)} 발매`}
+              </p>
+            )}
             {sold && sold[index] > 0 && <p className="mt-1 text-sm text-muted">{sold[index]}개 판매</p>}
           </Link>
           <WishButton product={product} className="absolute top-1 right-1" />

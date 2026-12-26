@@ -8,6 +8,7 @@ import type { AdminProductDetail, ProductOption } from "@/lib/types";
 import { ResultText } from "../../result-text";
 import { useAction } from "../../use-action";
 import { ProductFields, readProduct } from "../product-fields";
+import { ReleaseEditor } from "./release-editor";
 
 export function ProductEditor({ id }: { id: string }) {
   const url = `/api/admin/products/${id}`;
@@ -86,6 +87,8 @@ export function ProductEditor({ id }: { id: string }) {
         </form>
         <ResultText result={option.result} />
       </section>
+
+      <ReleaseEditor url={`${url}/release`} release={product.release} onChange={load} />
 
       <section className="mt-10 max-w-2xl">
         <h2 className="mb-4 font-display text-2xl font-bold">상품 정보</h2>
