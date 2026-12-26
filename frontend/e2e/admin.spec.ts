@@ -101,6 +101,7 @@ test("관리자가 배송을 시작하면 고객은 취소할 수 없다", async
   await expect(page.getByRole("button", { name: "주문 취소" })).toHaveCount(0);
 
   await row.getByRole("button", { name: "배송 완료" }).click();
+  await expect(row.getByRole("button")).toHaveCount(0);
   await expect(row).toContainText("배송 완료");
   await admin.close();
 });
