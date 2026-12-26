@@ -68,6 +68,8 @@ export function OrderDetail({ id }: { id: string }) {
               category={item.category}
               color={item.colorHex}
               seed={item.productId}
+              imageId={item.imageId}
+              sizes="80px"
               className="h-24 w-20 shrink-0"
             />
             <div className="flex-1">

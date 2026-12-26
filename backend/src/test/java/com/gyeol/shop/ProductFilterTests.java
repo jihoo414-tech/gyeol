@@ -1,0 +1,127 @@
+package com.gyeol.shop;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.gyeol.shop.product.*;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+@AutoConfigureMockMvc
+class ProductFilterTests {
+
+    @Autowired MockMvc mvc;
+    @Autowired BrandRepository brandRepository;
+    @Autowired ProductRepository productRepository;
+
+    /** 다른 상품과 섞이지 않게 이 이름으로 검색해서 확인합니다. */
+    private String key;
+    private Brand first;
+    private Brand second;
+
+    @BeforeEach
+    void 상품을_준비한다() {
+        key = UUID.randomUUID().toString().substring(0, 8);
+        first = brandRepository.save(new Brand("가-" + key));
+        second = brandRepository.save(new Brand("나-" + key));
+        product(first, "셔츠", Category.TOP, 10000, "L", 3, "S", 0);
+        product(first, "바지", Category.PANTS, 30000, "30", 1, "28", 2);
+        product(second, "니트", Category.TOP, 50000, "S", 4, "XL", 1);
+        Product hidden = product(second, "숨긴 상품", Category.BAG, 90000, "FREE", 9, "MINI", 9);
+        hidden.setOnSale(false);
+        productRepository.save(hidden);
+    }
+
+    @Test
+    void 브랜드를_여러_개_고를_수_있다() throws Exception {
+        expectNames("셔츠", "바지").search("brandId", first.getId().toString());
+        expectNames("셔츠", "바지", "니트").search("brandId", first.getId().toString(), "brandId", second.getId().toString());
+    }
+
+    @Test
+    void 가격은_할인된_판매가로_양_끝을_포함해_찾는다() throws Exception {
+        expectNames("바지", "니트").search("minPrice", "30000");
+        expectNames("셔츠", "바지").search("maxPrice", "30000");
+        expectNames("바지").search("minPrice", "30000", "maxPrice", "30000");
+        mvc.perform(get("/api/products").param("minPrice", "2").param("maxPrice", "1"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/products").param("minPrice", "-1")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 사이즈는_재고가_있는_상품만_찾는다() throws Exception {
+        expectNames("니트").search("sizes", "S");
+        expectNames("셔츠", "니트").search("sizes", "S", "sizes", "L");
+        expectNames().search("sizes", "FREE");
+    }
+
+    @Test
+    void 필터를_함께_쓰면_모두_맞는_상품만_찾는다() throws Exception {
+        expectNames("셔츠").search("brandId", first.getId().toString(), "sizes", "L", "sizes", "S",
+                "category", "TOP", "maxPrice", "20000");
+    }
+
+    @Test
+    void 필터_항목은_판매_중이고_재고가_있는_것만_순서대로_나온다() throws Exception {
+        mvc.perform(get("/api/products/filters").param("q", key)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.brands[*].name", contains(first.getName(), second.getName())))
+                .andExpect(jsonPath("$.sizes", contains("S", "L", "XL", "28", "30")))
+                .andExpect(jsonPath("$.minPrice").value(10000))
+                .andExpect(jsonPath("$.maxPrice").value(50000));
+        mvc.perform(get("/api/products/filters").param("q", key).param("category", "TOP")
+                        .param("brandId", first.getId().toString()))
+                .andExpect(jsonPath("$.sizes", contains("L")))
+                .andExpect(jsonPath("$.maxPrice").value(10000));
+        mvc.perform(get("/api/products/filters").param("q", "없는-" + key)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.brands").isEmpty())
+                .andExpect(jsonPath("$.minPrice").isEmpty());
+    }
+
+    @Test
+    void 브랜드_목록과_상세는_판매_중인_상품만_센다() throws Exception {
+        mvc.perform(get("/api/brands")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].productCount".formatted(first.getId()), contains(2)))
+                .andExpect(jsonPath("$[?(@.id == %d)].productCount".formatted(second.getId()), contains(1)));
+        mvc.perform(get("/api/brands/" + second.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(second.getName()))
+                .andExpect(jsonPath("$.categories", contains("TOP")));
+        mvc.perform(get("/api/brands/999999")).andExpect(status().isNotFound());
+    }
+
+    private interface Search {
+        void search(String... params) throws Exception;
+    }
+
+    private Search expectNames(String... names) {
+        return params -> {
+            var request = get("/api/products").param("q", key);
+            for (int i = 0; i < params.length; i += 2) {
+                request.param(params[i], params[i + 1]);
+            }
+            mvc.perform(request).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalItems").value(names.length))
+                    .andExpect(jsonPath("$.items[*].name", containsInAnyOrder(names)));
+        };
+    }
+
+    private Product product(Brand brand, String name, Category category, int salePrice,
+                            String size1, int stock1, String size2, int stock2) {
+        Product product = Product.builder().brand(brand).name(name).category(category)
+                .description("테스트").listPrice(salePrice * 2).discountRate(50).colorHex("#000000")
+                .createdAt(Instant.now()).build();
+        product.addOption(size1, stock1);
+        product.addOption(size2, stock2);
+        return productRepository.save(product);
+    }
+}

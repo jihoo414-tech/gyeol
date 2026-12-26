@@ -17,6 +17,7 @@ export const SORTS = [
 
 export type Product = {
   id: number;
+  brandId: number;
   brand: string;
   name: string;
   category: Category;
@@ -24,10 +25,14 @@ export type Product = {
   discountRate: number;
   salePrice: number;
   colorHex: string;
+  /** 대표 사진. 없으면 분류별 그림을 보여 줍니다. */
+  imageId: string | null;
   /** 리뷰가 없으면 null */
   averageRating: number | null;
   reviewCount: number;
 };
+
+export const imageSrc = (imageId: string) => `/api/images/${imageId}`;
 
 export type ProductOption = { id: number; size: string; stock: number };
 
@@ -35,7 +40,20 @@ export type ProductDetail = {
   product: Product;
   description: string;
   options: ProductOption[];
+  imageIds: string[];
 };
+
+/** 필터에서 고를 수 있는 항목. 상품이 없으면 가격은 null입니다. */
+export type FilterOptions = {
+  brands: { id: number; name: string }[];
+  sizes: string[];
+  minPrice: number | null;
+  maxPrice: number | null;
+};
+
+export type BrandSummary = { id: number; name: string; productCount: number };
+
+export type BrandDetail = { id: number; name: string; categories: Category[] };
 
 export type Page<T> = { items: T[]; page: number; totalPages: number; totalItems: number };
 
@@ -48,6 +66,7 @@ export type CartLine = {
   name: string;
   category: Category;
   colorHex: string;
+  imageId: string | null;
   size: string;
   unitPrice: number;
   quantity: number;

@@ -16,6 +16,11 @@ spring:
     # Flyway를 넣기 전에 만든 DB는 V1까지 적용된 것으로 보고 V2부터 실행합니다.
     baseline-on-migrate: true
     baseline-version: 1
+  servlet:
+    multipart:
+      # 바꾸면 GlobalExceptionHandler의 안내 문구도 함께 고칩니다.
+      max-file-size: 5MB
+      max-request-size: 6MB
 server:
   servlet:
     session:
