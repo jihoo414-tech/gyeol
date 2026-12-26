@@ -185,6 +185,33 @@ class ReturnTests {
     }
 
     @Test
+    void 금액이_커도_환불액이_넘치지_않는다() {
+        LoginMember buyer = member();
+        Long orderId = order(buyer, null, product(100_000_000, 99), 99);
+        deliver(orderId);
+        Long itemId = line(buyer, orderId).id();
+
+        returnService.complete(request(buyer, orderId, itemId, 98, ReturnReason.SIZE));
+        returnService.complete(request(buyer, orderId, itemId, 1, ReturnReason.SIZE));
+
+        assertThat(line(buyer, orderId).returns()).extracting(ReturnService.ReturnResponse::refundPrice)
+                .containsExactly(9_800_000_000L, 100_000_000L);
+    }
+
+    @Test
+    void 판매가가_0원인_상품은_0원으로_나눠_반품한다() {
+        LoginMember buyer = member();
+        Long productId = product(10000, 5);
+        // 등록을 막기 전에 만들어진 상품입니다.
+        jdbc.update("update product set sale_price = 0 where id = ?", productId);
+        Long orderId = order(buyer, null, productId, 2);
+        deliver(orderId);
+
+        returnService.complete(request(buyer, orderId, line(buyer, orderId).id(), 1, ReturnReason.SIZE));
+        assertThat(line(buyer, orderId).returns().getFirst().refundPrice()).isZero();
+    }
+
+    @Test
     void 동시에_신청하거나_처리해도_수량을_넘기지_않는다() throws Exception {
         LoginMember buyer = member();
         Long productId = product(10000, 5);
