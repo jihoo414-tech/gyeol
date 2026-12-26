@@ -12,7 +12,7 @@ export async function Similar({ productId }: { productId: number }) {
   }
   if (products.length === 0) return null;
   return (
-    <section aria-labelledby="similar-title" className="mx-auto max-w-6xl px-4 pt-20">
+    <section aria-labelledby="similar-title" className="border-t border-ink pt-8 md:col-span-2">
       <h2 id="similar-title" className="mb-6 font-display text-2xl font-bold">
         비슷한 상품
       </h2>

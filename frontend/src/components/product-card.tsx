@@ -43,6 +43,8 @@ export function ProductGrid({ products, sold }: { products: Product[]; sold?: nu
               category={product.category}
               color={product.colorHex}
               seed={product.id}
+              imageId={product.imageId}
+              sizes="(min-width: 1152px) 270px, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
               className="aspect-[5/6]"
             />
             {sold && (

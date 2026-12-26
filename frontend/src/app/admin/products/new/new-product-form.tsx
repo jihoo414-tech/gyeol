@@ -63,6 +63,7 @@ export function NewProductForm() {
         </button>
       </fieldset>
       <div>
+        <p className="mb-4 text-sm text-muted">사진은 등록한 다음 화면에서 올릴 수 있습니다.</p>
         <button className="btn" disabled={busy}>
           등록하기
         </button>

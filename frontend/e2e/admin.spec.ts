@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { addToCart, placeOrder, signUp } from "./helpers";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { addToCart, openProduct, placeOrder, signUp } from "./helpers";
 
 /** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
 async function signInAsAdmin(page: Page, next: string) {
@@ -99,4 +99,101 @@ test("관리자가 배송을 시작하면 고객은 취소할 수 없다", async
   await row.getByRole("button", { name: "배송 완료" }).click();
   await expect(row).toContainText("배송 완료");
   await admin.close();
+});
+
+test("관리자가 올린 사진이 상점과 주문 내역에 보인다", async ({ page }) => {
+  const name = `사진 상품 ${randomUUID().slice(0, 8)}`;
+  const main = page.getByRole("main");
+  /** 화면을 찍은 PNG를 상품 사진으로 씁니다. */
+  const photo = async (fileName: string) => ({
+    name: fileName,
+    mimeType: "image/png",
+    buffer: await page.screenshot(),
+  });
+  /** 주소만 있고 깨진 사진이 아닌지 실제로 그려진 크기로 확인합니다. */
+  const expectDrawn = (image: Locator) =>
+    expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+
+  await signInAsAdmin(page, "/admin/products/new");
+  await page.getByLabel("브랜드").fill("소금창고");
+  await page.getByLabel("상품 이름").fill(name);
+  await page.getByLabel("정가(원)").fill("50000");
+  await page.getByLabel("설명").fill("사진 테스트 상품입니다.");
+  await page.getByLabel("사이즈", { exact: true }).fill("M");
+  await page.getByLabel("재고", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "등록하기" }).click();
+
+  const photos = page.getByRole("region", { name: "사진" });
+  const input = photos.getByLabel(/^사진 추가/);
+  await input.setInputFiles([await photo("a.png"), await photo("b.png")]);
+  await expect(photos).toContainText("사진 2장을 올렸습니다.");
+  await expectDrawn(photos.getByRole("img", { name: "상품 사진 1" }));
+  const second = await photos.getByRole("img", { name: "상품 사진 2" }).getAttribute("src");
+  await photos.getByRole("button", { name: "사진 2 대표로 지정" }).click();
+  await expect(photos.getByRole("img", { name: "상품 사진 1" })).toHaveAttribute("src", second!);
+
+  await input.setInputFiles({ name: "memo.txt", mimeType: "text/plain", buffer: Buffer.from("사진 아님") });
+  await expect(photos).toContainText("memo.txt 파일을 사진으로 열 수 없습니다.");
+  page.on("dialog", (dialog) => dialog.accept());
+  await photos.getByRole("button", { name: "사진 2 삭제" }).click();
+  await expect(photos.getByRole("listitem")).toHaveCount(1);
+
+  await page.goto(`/products?q=${encodeURIComponent(name)}`);
+  await expectDrawn(main.getByRole("link", { name }).locator("img"));
+  await openProduct(page, name);
+  await expectDrawn(main.getByRole("img", { name: `${name} 사진 1` }));
+  await addToCart(page, name);
+  await expectDrawn(main.locator("li img").filter({ visible: true }));
+  await placeOrder(page);
+  await expectDrawn(main.locator("li img").filter({ visible: true }));
+});
+
+test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 보인다", async ({ page, browser }) => {
+  const name = "데일리 캔버스 토트";
+  await signUp(page);
+  await addToCart(page, name);
+  await placeOrder(page);
+  const orderId = page.url().split("/").pop();
+  const requestButton = page.getByRole("button", { name: `${name} 반품 신청` });
+  await expect(requestButton).toHaveCount(0);
+
+  const admin = await browser.newPage();
+  admin.on("dialog", (dialog) => dialog.accept());
+  await signInAsAdmin(admin, "/admin/orders");
+  const order = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
+    await order.getByRole("button", { name: step }).click();
+  }
+  await expect(order).toContainText("배송 완료");
+
+  async function requestReturn(reason: string) {
+    await page.reload();
+    await requestButton.click();
+    await page.getByLabel("반품 사유").selectOption({ label: reason });
+    await page.getByRole("button", { name: "신청하기" }).click();
+  }
+  const history = page.getByRole("list", { name: `${name} 반품 내역` }).getByRole("listitem");
+  const row = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+
+  await requestReturn("단순 변심");
+  await expect(history).toContainText("반품 신청됨");
+  await expect(requestButton).toHaveCount(0);
+  await admin.goto("/admin/returns");
+  await row.getByRole("button", { name: "거절", exact: true }).click();
+  await row.getByLabel("거절 사유").fill("사용한 흔적이 있습니다.");
+  await row.getByRole("button", { name: "거절하기" }).click();
+  await expect(row).toHaveCount(0);
+
+  await requestReturn("상품 불량");
+  await expect(history.first()).toContainText("거절 사유: 사용한 흔적이 있습니다.");
+  await expect(history.last()).toContainText("반품 신청됨");
+  await admin.reload();
+  await row.getByRole("button", { name: "반품 완료" }).click();
+  await expect(admin.getByRole("status").filter({ hasText: "완료했습니다" })).toBeVisible();
+  await admin.close();
+
+  await page.reload();
+  await expect(history.last()).toContainText("환불 금액");
+  await page.getByRole("link", { name: "주문 내역 보기" }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /배송 완료, 반품 완료/ })).toBeVisible();
 });
