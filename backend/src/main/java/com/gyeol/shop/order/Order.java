@@ -17,7 +17,7 @@ import lombok.*;
 @Table(name = "orders", indexes = @Index(name = "idx_orders_status", columnList = "status"))
 public class Order {
 
-    /** 배송이 끝난 뒤 반품을 신청할 수 있는 기간 */
+    /** 배송이 끝난 뒤 반품과 교환을 신청할 수 있는 기간 */
     static final Duration RETURN_PERIOD = Duration.ofDays(7);
 
     @Id
@@ -109,20 +109,26 @@ public class Order {
         return status == OrderStatus.DELIVERED && Instant.now().isBefore(getReturnableUntil());
     }
 
-    OrderReturn requestReturn(Long orderItemId, int quantity, ReturnReason reason, String detail) {
+    /** exchangeSize가 있으면 교환, null이면 반품입니다. */
+    OrderReturn requestReturn(Long orderItemId, int quantity, ReturnReason reason, String detail, String exchangeSize) {
+        String kind = exchangeSize == null ? "반품" : "교환";
         if (status != OrderStatus.DELIVERED) {
-            throw ApiException.conflict("배송이 끝난 주문만 반품할 수 있습니다.");
+            throw ApiException.conflict("배송이 끝난 주문만 %s할 수 있습니다.".formatted(kind));
         }
         if (!isReturnable()) {
-            throw ApiException.conflict("반품 신청 기간이 지났습니다. 배송 완료 후 %d일까지 신청할 수 있습니다."
-                    .formatted(RETURN_PERIOD.toDays()));
+            throw ApiException.conflict("%s 신청 기간이 지났습니다. 배송 완료 후 %d일까지 신청할 수 있습니다."
+                    .formatted(kind, RETURN_PERIOD.toDays()));
         }
         OrderItem item = items.stream().filter(i -> i.getId().equals(orderItemId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("주문한 상품을 찾을 수 없습니다."));
         if (quantity > item.getUnreturnedQuantity()) {
-            throw ApiException.conflict("반품할 수 있는 수량은 %d개입니다.".formatted(item.getUnreturnedQuantity()));
+            throw ApiException.conflict("%s할 수 있는 수량은 %d개입니다.".formatted(kind, item.getUnreturnedQuantity()));
         }
-        return item.addReturn(quantity, reason, detail, refundPriceFor(item, quantity));
+        if (item.getSize().equals(exchangeSize)) {
+            throw ApiException.conflict("주문한 사이즈와 다른 사이즈를 골라 주세요.");
+        }
+        return item.addReturn(quantity, reason, detail, exchangeSize,
+                exchangeSize == null ? refundPriceFor(item, quantity) : 0);
     }
 
     /**
@@ -130,8 +136,8 @@ public class Order {
      * 나머지를 모두 돌려줘서 전부 반품하면 환불 합계가 결제 금액과 같아집니다.
      */
     private long refundPriceFor(OrderItem item, int quantity) {
-        int unreturned = items.stream().mapToInt(OrderItem::getUnreturnedQuantity).sum();
-        if (quantity == unreturned) {
+        int unrefunded = items.stream().mapToInt(OrderItem::getUnrefundedQuantity).sum();
+        if (quantity == unrefunded) {
             return totalPrice - items.stream().mapToLong(OrderItem::getRefundPrice).sum();
         }
         return (long) item.getUnitPrice() * quantity * totalPrice / (totalPrice + discountPrice);

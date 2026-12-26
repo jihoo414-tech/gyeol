@@ -38,7 +38,7 @@ public class OrderService {
     private final MemberRepository memberRepository;
     private final MemberCouponRepository memberCouponRepository;
 
-    /** returnableQuantity는 지금 반품을 신청할 수 있는 수량입니다. */
+    /** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. */
     public record OrderLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
                             String imageId, String size, int unitPrice, int quantity, int returnableQuantity,
                             List<ReturnService.ReturnResponse> returns) {

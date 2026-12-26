@@ -133,7 +133,7 @@ class RestockAlertTests {
                 orderService.changeStatus(orderId, next);
             }
             Long itemId = orderService.get(buyer.getId(), orderId).items().getFirst().id();
-            Long returnId = returnService.request(buyer.getId(), orderId, itemId, 1, reason, null);
+            Long returnId = returnService.request(buyer.getId(), orderId, itemId, 1, reason, null, null);
             assertThat(alert(waiting, optionId).restockedAt()).isNull();
 
             returnService.complete(returnId);

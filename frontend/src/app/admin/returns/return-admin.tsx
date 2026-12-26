@@ -8,9 +8,12 @@ import {
   orderDate,
   RETURN_REASON,
   RETURN_STATUS,
+  returnKind,
+  returnStatus,
   won,
   type AdminReturn,
   type Page,
+  type ReturnInfo,
   type ReturnStatus,
 } from "@/lib/types";
 import { ResultText } from "../result-text";
@@ -41,21 +44,27 @@ export function ReturnAdmin() {
     }, done);
 
   function complete(item: AdminReturn) {
-    if (!window.confirm(`상품을 돌려받았나요? ${won(item.info.refundPrice)}을 환불하고 반품을 완료합니다.`)) return;
-    void process(`/api/admin/returns/${item.info.id}/complete`, `반품 ${item.info.id}번을 완료했습니다.`);
+    const { info } = item;
+    const action =
+      info.exchangeSize === null
+        ? `${won(info.refundPrice)}을 환불하고 반품을 완료합니다.`
+        : `${info.exchangeSize} 사이즈 ${info.quantity}개를 보내고 교환을 완료합니다.`;
+    if (!window.confirm(`상품을 돌려받았나요? ${action}`)) return;
+    void process(`/api/admin/returns/${info.id}/complete`, `${returnKind(info)} ${info.id}번을 완료했습니다.`);
   }
 
-  function reject(event: FormEvent<HTMLFormElement>, id: number) {
+  function reject(event: FormEvent<HTMLFormElement>, info: ReturnInfo) {
     event.preventDefault();
     const reason = new FormData(event.currentTarget).get("reason");
-    void process(`/api/admin/returns/${id}/reject`, `반품 ${id}번을 거절했습니다.`, { reason });
+    void process(`/api/admin/returns/${info.id}/reject`, `${returnKind(info)} ${info.id}번을 거절했습니다.`, { reason });
   }
 
   return (
     <>
-      <h1 className="font-display text-4xl font-bold">반품 관리</h1>
-      <p className="mt-3 text-muted">완료하면 단순 변심과 사이즈 사유만 재고로 돌아갑니다.</p>
-      <div role="group" aria-label="반품 상태" className="mt-6 flex flex-wrap gap-x-5 text-sm">
+      <h1 className="font-display text-4xl font-bold">반품·교환 관리</h1>
+      <p className="mt-3 text-muted">완료하면 단순 변심과 사이즈 사유만 재고로 돌아갑니다. 교환해서 보낼 사이즈의 재고는 신청할 때 이미 뺐고,
+        거절하면 되돌립니다.</p>
+      <div role="group" aria-label="처리 상태" className="mt-6 flex flex-wrap gap-x-5 text-sm">
         {FILTERS.map((filter) => (
           <button
             key={filter.value}
@@ -80,7 +89,7 @@ export function ReturnAdmin() {
       {!data ? (
         <LoadState error={error} />
       ) : data.items.length === 0 ? (
-        <p className="py-10 text-muted">해당하는 반품이 없습니다.</p>
+        <p className="py-10 text-muted">해당하는 신청이 없습니다.</p>
       ) : (
         <ul className="mt-2 border-t border-ink">
           {data.items.map((item) => {
@@ -89,12 +98,13 @@ export function ReturnAdmin() {
               <li key={info.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line py-5">
                 <div className="min-w-60 flex-1">
                   <p className="text-sm text-muted">
-                    반품 {info.id}, 주문 {item.orderId}, {orderDate(info.requestedAt)}
+                    {returnKind(info)} {info.id}, 주문 {item.orderId}, {orderDate(info.requestedAt)}
                   </p>
                   <p>
                     {item.productName}{" "}
                     <span className="text-sm text-muted">
-                      ({item.size}, {info.quantity}개)
+                      ({item.size}
+                      {info.exchangeSize !== null && ` → ${info.exchangeSize}`}, {info.quantity}개)
                     </span>
                   </p>
                   <p className="text-sm break-words">
@@ -108,14 +118,14 @@ export function ReturnAdmin() {
                 </div>
                 <div className="text-right">
                   <p className={info.status === "REJECTED" ? "text-alert" : "font-semibold"}>
-                    {RETURN_STATUS[info.status]}
+                    {returnStatus(info)}
                   </p>
-                  <p>{won(info.refundPrice)}</p>
+                  {info.exchangeSize === null && <p>{won(info.refundPrice)}</p>}
                 </div>
                 {info.status === "REQUESTED" && rejecting !== info.id && (
                   <div className="flex items-center gap-4">
                     <button type="button" className="btn" disabled={busy} onClick={() => complete(item)}>
-                      반품 완료
+                      {returnKind(info)} 완료
                     </button>
                     <button
                       type="button"
@@ -128,7 +138,7 @@ export function ReturnAdmin() {
                   </div>
                 )}
                 {info.status === "REQUESTED" && rejecting === info.id && (
-                  <form onSubmit={(event) => reject(event, info.id)} className="flex w-full flex-wrap items-end gap-4">
+                  <form onSubmit={(event) => reject(event, info)} className="flex w-full flex-wrap items-end gap-4">
                     <label className="min-w-60 flex-1">
                       거절 사유
                       <input name="reason" required maxLength={200} autoFocus className="field" />
@@ -150,7 +160,7 @@ export function ReturnAdmin() {
           })}
         </ul>
       )}
-      {data && <Pager label="반품 페이지" page={page} totalPages={data.totalPages} onChange={setPage} />}
+      {data && <Pager label="반품·교환 페이지" page={page} totalPages={data.totalPages} onChange={setPage} />}
     </>
   );
 }
