@@ -74,6 +74,11 @@ public class Product {
     @OrderBy("id")
     private List<ProductOption> options = new ArrayList<>();
 
+    /** 앞에 있는 사진이 대표 사진입니다. */
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder, id")
+    private List<ProductImage> images = new ArrayList<>();
+
     @Builder
     private Product(Brand brand, String name, Category category, String description,
                     int listPrice, int discountRate, String colorHex, long salesCount, Instant createdAt) {
@@ -96,5 +101,18 @@ public class Product {
 
     public void addOption(String size, int stock) {
         options.add(new ProductOption(this, size, stock));
+    }
+
+    void addImage(String imageId) {
+        images.add(new ProductImage(this, imageId, images.isEmpty() ? 0 : images.getLast().getSortOrder() + 1));
+    }
+
+    void makeMainImage(ProductImage image) {
+        image.setSortOrder(images.getFirst().getSortOrder() - 1);
+    }
+
+    /** 사진이 없으면 null입니다. */
+    public String getMainImageId() {
+        return images.isEmpty() ? null : images.getFirst().getImageId();
     }
 }

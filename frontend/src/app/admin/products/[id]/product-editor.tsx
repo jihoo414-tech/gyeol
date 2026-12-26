@@ -8,6 +8,7 @@ import type { AdminProductDetail, ProductOption } from "@/lib/types";
 import { ResultText } from "../../result-text";
 import { useAction } from "../../use-action";
 import { ProductFields, readProduct } from "../product-fields";
+import { Photos } from "./photos";
 import { ReleaseEditor } from "./release-editor";
 
 export function ProductEditor({ id }: { id: string }) {
@@ -17,7 +18,7 @@ export function ProductEditor({ id }: { id: string }) {
   const sale = useAction();
   const option = useAction();
   if (!detail) return <LoadState error={error} />;
-  const { product, onSale, options } = detail;
+  const { product, onSale, options, imageIds } = detail;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +65,8 @@ export function ProductEditor({ id }: { id: string }) {
         )}
         <ResultText result={sale.result} />
       </div>
+
+      <Photos productUrl={url} imageIds={imageIds} onChange={load} />
 
       <section className="mt-10 max-w-2xl">
         <h2 className="font-display text-2xl font-bold">재고</h2>

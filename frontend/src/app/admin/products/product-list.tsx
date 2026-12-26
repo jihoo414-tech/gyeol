@@ -53,6 +53,8 @@ export function AdminProductList() {
                   category={product.category}
                   color={product.colorHex}
                   seed={product.id}
+                  imageId={product.imageId}
+                  sizes="64px"
                   className="h-20 w-16 shrink-0"
                 />
                 <span className="min-w-0 flex-1">

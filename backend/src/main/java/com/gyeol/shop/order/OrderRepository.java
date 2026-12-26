@@ -18,6 +18,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByMemberIdAndStatusNotAndItemsProductId(Long memberId, OrderStatus status, Long productId);
 
+    boolean existsByItemsImageId(String imageId);
+
     /** since부터 산 수량. 취소한 주문과 반품이 완료된 수량은 뺍니다. */
     @Query("""
             select coalesce(sum(i.quantity - i.returnedQuantity), 0) from OrderItem i
