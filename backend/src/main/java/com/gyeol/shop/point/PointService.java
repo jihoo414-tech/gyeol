@@ -6,8 +6,11 @@ import com.gyeol.shop.grade.GradeService;
 import com.gyeol.shop.member.Member;
 import com.gyeol.shop.member.MemberRepository;
 import com.gyeol.shop.order.OrderRepository;
+import com.gyeol.shop.product.ProductRepository;
 import com.gyeol.shop.review.ReviewRepository;
 import java.time.Instant;
+import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -32,12 +35,15 @@ public class PointService {
     private final MemberRepository memberRepository;
     private final OrderRepository orderRepository;
     private final ReviewRepository reviewRepository;
+    private final ProductRepository productRepository;
     private final GradeService gradeService;
 
-    public record HistoryResponse(Long id, PointType type, long amount, Long orderId, Long productId, Instant createdAt) {
-        static HistoryResponse from(PointHistory h) {
+    /** productOnSale은 리뷰를 쓴 상품을 지금도 파는지입니다. 상품이 없는 내역이면 false입니다. */
+    public record HistoryResponse(Long id, PointType type, long amount, Long orderId, Long productId,
+                                  boolean productOnSale, Instant createdAt) {
+        static HistoryResponse from(PointHistory h, Set<Long> onSaleIds) {
             return new HistoryResponse(h.getId(), h.getType(), h.getAmount(), h.getOrderId(), h.getProductId(),
-                    h.getCreatedAt());
+                    h.getProductId() != null && onSaleIds.contains(h.getProductId()), h.getCreatedAt());
         }
     }
 
@@ -53,8 +59,11 @@ public class PointService {
         long balance = memberRepository.findById(memberId).map(Member::getPointBalance)
                 .orElseThrow(PointService::memberNotFound);
         var pageable = PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
+        var history = historyRepository.findByMemberId(memberId, pageable);
+        var onSaleIds = productRepository.findOnSaleIds(
+                history.stream().map(PointHistory::getProductId).filter(Objects::nonNull).toList());
         return new PointResponse(balance, gradeService.gradeOf(memberId).getPointRate(), REVIEW_REWARD,
-                PageResponse.from(historyRepository.findByMemberId(memberId, pageable).map(HistoryResponse::from)));
+                PageResponse.from(history.map(h -> HistoryResponse.from(h, onSaleIds))));
     }
 
     /** 주문할 때의 등급으로 정해 두고 배송이 끝나면 쌓습니다. 원 아래는 버립니다. */

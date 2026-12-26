@@ -18,6 +18,7 @@ function Source({ item }: { item: PointHistory }) {
       </Link>
     );
   }
+  if (!item.productOnSale) return "판매를 멈춘 상품";
   return (
     <Link href={`/products/${item.productId}#reviews`} className={link}>
       상품 보기
