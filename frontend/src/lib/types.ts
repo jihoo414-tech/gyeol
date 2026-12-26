@@ -69,10 +69,11 @@ export type OrderStatus = keyof typeof ORDER_STATUS;
 /** 취소를 뺀 진행 순서 */
 export const SHIPPING_STEPS: OrderStatus[] = ["PAID", "PREPARING", "SHIPPING", "DELIVERED"];
 
+/** 반품과 교환이 함께 쓰는 처리 상태 */
 export const RETURN_STATUS = {
-  REQUESTED: "반품 신청됨",
-  COMPLETED: "반품 완료",
-  REJECTED: "반품 거절",
+  REQUESTED: "신청됨",
+  COMPLETED: "완료",
+  REJECTED: "거절",
 } as const;
 
 export type ReturnStatus = keyof typeof RETURN_STATUS;
@@ -92,11 +93,18 @@ export type ReturnInfo = {
   quantity: number;
   reason: ReturnReason;
   detail: string | null;
+  /** 교환해서 받을 사이즈. 반품이면 null입니다. */
+  exchangeSize: string | null;
   refundPrice: number;
   rejectReason: string | null;
   requestedAt: string;
   processedAt: string | null;
 };
+
+export const returnKind = (info: ReturnInfo) => (info.exchangeSize === null ? "반품" : "교환");
+
+/** 예: 반품 신청됨, 교환 완료 */
+export const returnStatus = (info: ReturnInfo) => `${returnKind(info)} ${RETURN_STATUS[info.status]}`;
 
 export type AdminReturn = {
   info: ReturnInfo;
@@ -108,7 +116,7 @@ export type AdminReturn = {
   size: string;
 };
 
-/** returnableQuantity는 지금 반품을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
+/** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
 export type OrderItem = Omit<CartLine, "stock"> & { returnableQuantity: number; returns: ReturnInfo[] };
 
 export type Order = {

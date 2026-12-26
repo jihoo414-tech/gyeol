@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { addToCart, placeOrder, signUp } from "./helpers";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { addToCart, openProduct, placeOrder, signUp } from "./helpers";
 
 /** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
 async function signInAsAdmin(page: Page, next: string) {
@@ -9,6 +9,19 @@ async function signInAsAdmin(page: Page, next: string) {
   await page.getByLabel("비밀번호").fill("admin-pass-1");
   await page.getByRole("main").getByRole("button", { name: "로그인" }).click();
   await expect(page.getByRole("link", { name: "관리", exact: true })).toBeVisible();
+}
+
+/** 주문을 배송 완료까지 넘기고, 로그인한 관리자 화면을 돌려줍니다. */
+async function deliverAsAdmin(browser: Browser, orderId?: string) {
+  const admin = await browser.newPage();
+  admin.on("dialog", (dialog) => dialog.accept());
+  await signInAsAdmin(admin, "/admin/orders");
+  const order = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
+    await order.getByRole("button", { name: step }).click();
+  }
+  await expect(order).toContainText("배송 완료");
+  return admin;
 }
 
 test("일반 회원은 관리 화면을 볼 수 없다", async ({ page }) => {
@@ -110,14 +123,7 @@ test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 
   const requestButton = page.getByRole("button", { name: `${name} 반품 신청` });
   await expect(requestButton).toHaveCount(0);
 
-  const admin = await browser.newPage();
-  admin.on("dialog", (dialog) => dialog.accept());
-  await signInAsAdmin(admin, "/admin/orders");
-  const order = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
-  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
-    await order.getByRole("button", { name: step }).click();
-  }
-  await expect(order).toContainText("배송 완료");
+  const admin = await deliverAsAdmin(browser, orderId);
 
   async function requestReturn(reason: string) {
     await page.reload();
@@ -125,7 +131,7 @@ test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 
     await page.getByLabel("반품 사유").selectOption({ label: reason });
     await page.getByRole("button", { name: "신청하기" }).click();
   }
-  const history = page.getByRole("list", { name: `${name} 반품 내역` }).getByRole("listitem");
+  const history = page.getByRole("list", { name: `${name} 반품, 교환 내역` }).getByRole("listitem");
   const row = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
 
   await requestReturn("단순 변심");
@@ -149,4 +155,39 @@ test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 
   await expect(history.last()).toContainText("환불 금액");
   await page.getByRole("link", { name: "주문 내역 보기" }).click();
   await expect(page.getByRole("main").getByRole("link", { name: /배송 완료, 반품 완료/ })).toBeVisible();
+});
+
+test("배송이 끝난 상품을 다른 사이즈로 교환한다", async ({ page, browser }) => {
+  const name = "물결 조직 풀오버";
+  await signUp(page);
+  await openProduct(page, name);
+  await page.getByText("M", { exact: true }).click();
+  await page.getByRole("button", { name: "장바구니 담기" }).click();
+  await page.getByRole("link", { name: "장바구니 보기" }).click();
+  await placeOrder(page);
+  const orderId = page.url().split("/").pop();
+  const admin = await deliverAsAdmin(browser, orderId);
+
+  await page.reload();
+  await page.getByRole("button", { name: `${name} 교환 신청` }).click();
+  const size = page.getByLabel("바꿀 사이즈");
+  await expect(size.getByRole("option", { name: /^M / })).toHaveCount(0);
+  await expect(size.getByRole("option", { name: "XL (품절)" })).toHaveAttribute("disabled");
+  await size.selectOption("L");
+  await page.getByLabel("교환 사유").selectOption({ label: "사이즈가 맞지 않음" });
+  await page.getByRole("button", { name: "신청하기" }).click();
+  const history = page.getByRole("list", { name: `${name} 반품, 교환 내역` }).getByRole("listitem");
+  await expect(history).toContainText("교환 신청됨");
+  await expect(history).toContainText("M → L");
+  await expect(history).not.toContainText("환불");
+
+  await admin.goto("/admin/returns");
+  const row = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+  await expect(row).toContainText("(M → L, 1개)");
+  await row.getByRole("button", { name: "교환 완료" }).click();
+  await expect(admin.getByRole("status").filter({ hasText: "완료했습니다" })).toBeVisible();
+  await admin.close();
+
+  await page.getByRole("link", { name: "주문 내역 보기" }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /배송 완료, 교환 완료/ })).toBeVisible();
 });

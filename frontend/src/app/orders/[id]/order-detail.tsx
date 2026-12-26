@@ -59,7 +59,7 @@ export function OrderDetail({ id }: { id: string }) {
         </ol>
       )}
       {order.returnableUntil && order.items.some((item) => item.returnableQuantity > 0) && (
-        <p className="mt-6 text-sm text-muted">{orderDate(order.returnableUntil)}까지 반품을 신청할 수 있습니다.</p>
+        <p className="mt-6 text-sm text-muted">{orderDate(order.returnableUntil)}까지 반품이나 교환을 신청할 수 있습니다.</p>
       )}
       <ul className="mt-8 border-t border-ink">
         {order.items.map((item) => (
