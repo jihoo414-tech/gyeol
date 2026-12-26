@@ -6,6 +6,7 @@ import com.gyeol.shop.image.ImageService;
 import com.gyeol.shop.order.OrderRepository;
 import com.gyeol.shop.product.ProductController.OptionResponse;
 import com.gyeol.shop.product.ProductController.ProductSummary;
+import com.gyeol.shop.restock.RestockAlertRepository;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +30,7 @@ public class AdminProductService {
     private final ProductRepository productRepository;
     private final ProductOptionRepository optionRepository;
     private final BrandRepository brandRepository;
+    private final RestockAlertRepository restockAlertRepository;
     private final ImageService imageService;
     private final OrderRepository orderRepository;
 
@@ -88,8 +90,13 @@ public class AdminProductService {
                 form.listPrice(), form.discountRate(), form.colorHex());
     }
 
+    /** 판매를 멈춘 동안 들어온 재고는 다시 판매할 때 알립니다. 그때 겹치는 재고 변경을 놓치지 않게 옵션을 잠급니다. */
     public void changeOnSale(Long id, boolean onSale) {
-        find(id).setOnSale(onSale);
+        Product product = find(id);
+        var optionIds = product.getOptions().stream().map(ProductOption::getId).toList();
+        optionRepository.findAllForUpdate(optionIds);
+        product.setOnSale(onSale);
+        restockAlertRepository.markRestocked(optionIds, Instant.now());
     }
 
     public void addOption(Long id, String size, int stock) {
@@ -113,6 +120,7 @@ public class AdminProductService {
         ProductOption option = optionRepository.findAllForUpdate(List.of(optionId)).stream().findFirst()
                 .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
         option.adjustStock(change);
+        restockAlertRepository.markRestocked(List.of(optionId), Instant.now());
         return option.getStock();
     }
 

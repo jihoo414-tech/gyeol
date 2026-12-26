@@ -203,6 +203,16 @@ export type ProductReviews = { averageRating: number | null; reviews: Page<Revie
 
 export type MyReview = { purchased: boolean; review: Review | null };
 
+/** restockedAt이 null이면 아직 재고를 기다리는 중입니다. */
+export type RestockAlert = {
+  optionId: number;
+  product: Product;
+  size: string;
+  stock: number;
+  restockedAt: string | null;
+  read: boolean;
+};
+
 export type Coupon = {
   id: number;
   name: string;

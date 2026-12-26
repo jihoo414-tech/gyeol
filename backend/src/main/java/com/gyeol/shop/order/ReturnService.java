@@ -4,8 +4,10 @@ import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.product.StockService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -24,6 +26,7 @@ public class ReturnService {
     private final OrderRepository orderRepository;
     private final ProductOptionRepository optionRepository;
     private final ProductRepository productRepository;
+    private final StockService stockService;
 
     public record ReturnResponse(Long id, ReturnStatus status, int quantity, ReturnReason reason, String detail,
                                  long refundPrice, String rejectReason, Instant requestedAt, Instant processedAt) {
@@ -61,8 +64,7 @@ public class ReturnService {
         if (orderReturn.getReason().restocks()) {
             // 주문 뒤에 없어진 옵션은 되돌릴 재고가 없으므로 넘어갑니다.
             optionRepository.findIdByProductAndSize(item.getProductId(), item.getSize())
-                    .ifPresent(id -> optionRepository.findAllForUpdate(List.of(id))
-                            .forEach(option -> option.increaseStock(orderReturn.getQuantity())));
+                    .ifPresent(id -> stockService.restore(Map.of(id, orderReturn.getQuantity())));
         }
         productRepository.changeSalesCount(item.getProductId(), -orderReturn.getQuantity());
     }

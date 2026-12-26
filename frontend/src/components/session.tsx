@@ -9,8 +9,11 @@ type Session = {
   member: Member | null | undefined;
   cartCount: number;
   wishedIds: ReadonlySet<number>;
+  /** 아직 읽지 않은 재입고 알림 수 */
+  unreadAlerts: number;
   setWished: (productId: number, wished: boolean) => Promise<void>;
   refresh: () => Promise<void>;
+  refreshAlerts: () => Promise<void>;
 };
 
 const NONE: ReadonlySet<number> = new Set();
@@ -21,6 +24,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [member, setMember] = useState<Member | null>();
   const [cartCount, setCartCount] = useState(0);
   const [wishedIds, setWishedIds] = useState(NONE);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
@@ -31,10 +35,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setMember(current);
       setCartCount(cart.length);
       setWishedIds(new Set(wishes.map((product) => product.id)));
+      if (!current) setUnreadAlerts(0);
     } catch {
       setMember(null);
       setCartCount(0);
       setWishedIds(NONE);
+      setUnreadAlerts(0);
+    }
+  }, []);
+
+  const refreshAlerts = useCallback(async () => {
+    try {
+      setUnreadAlerts((await api<{ count: number }>("/api/restock-alerts/unread-count")).count);
+    } catch {
+      // 숫자를 못 받아도 쇼핑에는 문제가 없으므로 이전 값을 그대로 둡니다.
     }
   }, []);
 
@@ -54,8 +68,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo(
-    () => ({ member, cartCount, wishedIds, setWished, refresh }),
-    [member, cartCount, wishedIds, setWished, refresh],
+    () => ({ member, cartCount, wishedIds, unreadAlerts, setWished, refresh, refreshAlerts }),
+    [member, cartCount, wishedIds, unreadAlerts, setWished, refresh, refreshAlerts],
   );
   return <SessionContext value={value}>{children}</SessionContext>;
 }

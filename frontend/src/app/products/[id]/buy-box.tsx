@@ -2,19 +2,70 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { api, ApiError, errorMessage } from "@/lib/client-api";
-import type { ProductOption } from "@/lib/types";
+import type { ProductOption, RestockAlert } from "@/lib/types";
 
 export function BuyBox({ productId, options }: { productId: number; options: ProductOption[] }) {
   const router = useRouter();
-  const { refresh } = useSession();
+  const { member, refresh } = useSession();
+  const memberId = member?.id;
   const [optionId, setOptionId] = useState<number | null>(options.length === 1 ? options[0].id : null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string; link?: { href: string; label: string } } | null>(null);
+  const [waitingIds, setWaitingIds] = useState<ReadonlySet<number>>(new Set());
   const selected = options.find((o) => o.id === optionId);
-  const soldOut = options.every((o) => o.stock === 0);
+  const soldOut = selected?.stock === 0;
+  const hasSoldOut = options.some((o) => o.stock === 0);
+  const waiting = soldOut && waitingIds.has(selected.id);
+
+  useEffect(() => {
+    if (!memberId || !hasSoldOut) return;
+    let ignore = false;
+    api<RestockAlert[]>("/api/restock-alerts")
+      .then((alerts) => {
+        if (!ignore) setWaitingIds(new Set(alerts.filter((a) => !a.restockedAt).map((a) => a.optionId)));
+      })
+      // 신청 여부를 몰라도 다시 신청하면 그대로 유지되므로 신청 버튼을 보여 줍니다.
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [memberId, hasSoldOut]);
+
+  async function toggleAlert(option: ProductOption) {
+    setBusy(true);
+    setResult(null);
+    try {
+      await api(`/api/restock-alerts/${option.id}`, waiting ? "DELETE" : "PUT");
+      setWaitingIds((current) => {
+        const next = new Set(current);
+        if (waiting) next.delete(option.id);
+        else next.add(option.id);
+        return next;
+      });
+      setResult(
+        waiting
+          ? { ok: true, text: "재입고 알림 신청을 취소했습니다." }
+          : {
+              ok: true,
+              text: `${option.size} 사이즈가 들어오면 알려 드리겠습니다.`,
+              link: { href: "/restock-alerts", label: "알림 보기" },
+            },
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        router.push(`/login?next=/products/${productId}`);
+      } else {
+        setResult({ ok: false, text: errorMessage(error) });
+        // 그사이 재고가 들어왔다면 바로 살 수 있게 재고를 다시 받습니다.
+        if (error instanceof ApiError && error.status === 409) router.refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function add() {
     if (!selected) {
@@ -25,7 +76,7 @@ export function BuyBox({ productId, options }: { productId: number; options: Pro
     setResult(null);
     try {
       await api("/api/cart", "POST", { optionId: selected.id, quantity: 1 });
-      setResult({ ok: true, text: "장바구니에 담았습니다." });
+      setResult({ ok: true, text: "장바구니에 담았습니다.", link: { href: "/cart", label: "장바구니 보기" } });
       await refresh();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -46,13 +97,12 @@ export function BuyBox({ productId, options }: { productId: number; options: Pro
           {options.map((option) => (
             <label
               key={option.id}
-              className="grid min-h-12 min-w-16 cursor-pointer place-items-center border border-line bg-white px-3 has-checked:border-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-cobalt has-disabled:cursor-not-allowed has-disabled:bg-transparent has-disabled:text-muted"
+              className={`grid min-h-12 min-w-16 cursor-pointer place-items-center border border-line px-3 has-checked:border-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-cobalt${option.stock === 0 ? " bg-transparent text-muted" : " bg-white"}`}
             >
               <input
                 type="radio"
                 name="size"
                 className="sr-only"
-                disabled={option.stock === 0}
                 checked={option.id === optionId}
                 onChange={() => {
                   setOptionId(option.id);
@@ -68,16 +118,26 @@ export function BuyBox({ productId, options }: { productId: number; options: Pro
         </div>
       </fieldset>
       <p className="mt-3 min-h-5 text-sm text-muted">
-        {selected && selected.stock > 0 && `남은 수량 ${selected.stock}개`}
+        {selected
+          ? soldOut
+            ? "품절된 사이즈입니다. 재고가 들어오면 알려 드립니다."
+            : `남은 수량 ${selected.stock}개`
+          : hasSoldOut && "품절된 사이즈를 고르면 재입고 알림을 신청할 수 있습니다."}
       </p>
-      <button type="button" className="btn mt-6 w-full" onClick={add} disabled={busy || soldOut}>
-        {soldOut ? "품절" : busy ? "담는 중" : "장바구니 담기"}
-      </button>
+      {soldOut ? (
+        <button type="button" className="btn mt-6 w-full" onClick={() => toggleAlert(selected)} disabled={busy}>
+          {waiting ? "재입고 알림 신청 취소" : "재입고 알림 신청"}
+        </button>
+      ) : (
+        <button type="button" className="btn mt-6 w-full" onClick={add} disabled={busy}>
+          {busy ? "담는 중" : "장바구니 담기"}
+        </button>
+      )}
       <p role="status" className={`mt-3 min-h-6 ${result?.ok ? "" : "text-alert"}`}>
         {result?.text}{" "}
-        {result?.ok && (
-          <Link href="/cart" className="font-semibold text-cobalt underline underline-offset-4">
-            장바구니 보기
+        {result?.link && (
+          <Link href={result.link.href} className="font-semibold text-cobalt underline underline-offset-4">
+            {result.link.label}
           </Link>
         )}
       </p>

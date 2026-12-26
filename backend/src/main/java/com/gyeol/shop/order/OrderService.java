@@ -10,6 +10,7 @@ import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.product.StockService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -33,6 +34,7 @@ public class OrderService {
     private final CartItemRepository cartItemRepository;
     private final ProductOptionRepository optionRepository;
     private final ProductRepository productRepository;
+    private final StockService stockService;
     private final MemberRepository memberRepository;
     private final MemberCouponRepository memberCouponRepository;
 
@@ -107,8 +109,7 @@ public class OrderService {
                     .ifPresent(id -> quantities.put(id, item.getQuantity()));
             soldByProduct.merge(item.getProductId(), item.getQuantity(), Integer::sum);
         }
-        optionRepository.findAllForUpdate(quantities.keySet())
-                .forEach(option -> option.increaseStock(quantities.get(option.getId())));
+        stockService.restore(quantities);
         soldByProduct.forEach((id, quantity) -> productRepository.changeSalesCount(id, -quantity));
     }
 
