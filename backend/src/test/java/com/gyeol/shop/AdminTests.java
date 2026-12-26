@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.gyeol.shop.cart.CartService;
 import com.gyeol.shop.common.ApiException;
+import com.gyeol.shop.coupon.CouponRepository;
+import com.gyeol.shop.coupon.CouponService;
 import com.gyeol.shop.member.LoginMember;
 import com.gyeol.shop.member.MemberService;
 import com.gyeol.shop.member.Role;
@@ -19,6 +21,7 @@ import com.gyeol.shop.product.AdminProductService.ProductForm;
 import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.ProductRepository;
 import com.gyeol.shop.wish.WishService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +47,8 @@ class AdminTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
+    @Autowired CouponService couponService;
+    @Autowired CouponRepository couponRepository;
     @Autowired WishService wishService;
     @Autowired ProductRepository productRepository;
     @Autowired TransactionTemplate transaction;
@@ -185,6 +190,30 @@ class AdminTests {
         assertThatThrownBy(() -> order(buyer, itemId, 10000L)).isInstanceOf(ApiException.class);
         assertThat(productService.get(id).options().getFirst().stock()).isEqualTo(5);
         order(buyer, itemId, 30000L);
+    }
+
+    @Test
+    void 쿠폰을_발행하고_발급을_멈춘다() throws Exception {
+        LoginMember admin = admin();
+        LoginMember early = member();
+        String body = """
+                {"name":"관리자 쿠폰","discountType":"PERCENT","discountValue":%d,"minOrderPrice":0,\
+                "maxDiscountPrice":null,"totalQuantity":5,"expiresAt":"%s"}""";
+        String later = Instant.now().plusSeconds(3600).toString();
+        mvc.perform(json(post("/api/admin/coupons"), member(), body.formatted(10, later)))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/admin/coupons"), admin, body.formatted(101, later)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(post("/api/admin/coupons"), admin, body.formatted(10, "2020-01-01T00:00:00Z")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(post("/api/admin/coupons"), admin, body.formatted(10, later)))
+                .andExpect(status().isCreated());
+
+        Long id = couponRepository.findAll().getLast().getId();
+        couponService.issue(early.getId(), id);
+        mvc.perform(json(post("/api/admin/coupons/" + id + "/stop"), admin, "{}")).andExpect(status().isNoContent());
+        assertThatThrownBy(() -> couponService.issue(member().getId(), id)).isInstanceOf(ApiException.class);
+        assertThat(couponService.mine(early.getId())).noneMatch(c -> c.used() || c.expired());
     }
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, LoginMember member,

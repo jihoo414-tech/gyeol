@@ -71,6 +71,11 @@ public class Coupon {
         issuedQuantity++;
     }
 
+    /** 남은 수량을 없애 더 나눠 주지 않습니다. */
+    void stopIssuing() {
+        totalQuantity = issuedQuantity;
+    }
+
     /** 할인 금액(원). 정률은 10원 미만을 버리고, 주문 금액보다 많이 깎지 않습니다. */
     long discountFor(long orderPrice) {
         if (orderPrice < minOrderPrice) {
