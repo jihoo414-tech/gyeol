@@ -1,0 +1,52 @@
+"use client";
+
+import Link from "next/link";
+import { GarmentTile } from "@/components/garment";
+import { LoadState, useMemberData } from "@/components/member-data";
+import { orderDate, won, type Order } from "@/lib/types";
+
+export function OrderDetail({ id }: { id: string }) {
+  const { data: order, error } = useMemberData<Order>(`/api/orders/${id}`);
+  if (!order) return <LoadState error={error} />;
+  return (
+    <>
+      <h1 className="font-display text-4xl font-bold">주문이 완료됐습니다</h1>
+      <p className="mt-3 text-muted">
+        주문 번호 {order.id}, {orderDate(order.orderedAt)}
+      </p>
+      <ul className="mt-8 border-t border-ink">
+        {order.items.map((item, index) => (
+          <li key={index} className="flex gap-4 border-b border-line py-5">
+            <GarmentTile
+              category={item.category}
+              color={item.colorHex}
+              seed={item.productId}
+              className="h-24 w-20 shrink-0"
+            />
+            <div className="flex-1">
+              <p className="text-sm text-muted">{item.brand}</p>
+              <p>{item.name}</p>
+              <p className="text-sm text-muted">
+                사이즈 {item.size}, {item.quantity}개
+              </p>
+            </div>
+            <p className="font-semibold">{won(item.unitPrice * item.quantity)}</p>
+          </li>
+        ))}
+      </ul>
+      <dl className="mt-8 grid grid-cols-[6rem_1fr] gap-y-3">
+        <dt className="text-muted">받는 분</dt>
+        <dd>{order.receiverName}</dd>
+        <dt className="text-muted">연락처</dt>
+        <dd>{order.phone}</dd>
+        <dt className="text-muted">주소</dt>
+        <dd>{order.address}</dd>
+        <dt className="text-muted">결제 금액</dt>
+        <dd className="text-xl font-semibold">{won(order.totalPrice)} (모의 결제)</dd>
+      </dl>
+      <Link href="/orders" className="btn mt-10">
+        주문 내역 보기
+      </Link>
+    </>
+  );
+}

@@ -1,0 +1,71 @@
+"use client";
+
+import Form from "next/form";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { api } from "@/lib/client-api";
+import { CATEGORIES } from "@/lib/types";
+import { useSession } from "./session";
+
+export function Header() {
+  const { member, cartCount, refresh } = useSession();
+  const router = useRouter();
+
+  async function logout() {
+    try {
+      await api("/api/auth/logout", "POST");
+    } finally {
+      await refresh();
+      router.push("/");
+    }
+  }
+
+  return (
+    <header className="border-b border-ink bg-paper">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3">
+        <Link href="/" className="font-display text-3xl font-bold" aria-label="결 홈">
+          결
+        </Link>
+        <nav aria-label="상품 분류" className="order-last flex w-full gap-5 overflow-x-auto md:order-none md:w-auto">
+          <Link href="/products" className="shrink-0 py-2 hover:text-cobalt">
+            전체
+          </Link>
+          {CATEGORIES.map((c) => (
+            <Link key={c.value} href={`/products?category=${c.value}`} className="shrink-0 py-2 hover:text-cobalt">
+              {c.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-4 text-sm">
+          {member ? (
+            <>
+              <Link href="/orders" className="py-2 hover:text-cobalt">
+                주문 내역
+              </Link>
+              <button type="button" onClick={logout} className="cursor-pointer py-2 hover:text-cobalt">
+                로그아웃
+              </button>
+            </>
+          ) : (
+            <Link href="/login" className={`py-2 hover:text-cobalt ${member === undefined ? "invisible" : ""}`}>
+              로그인
+            </Link>
+          )}
+          <Link href="/cart" className="py-2 font-semibold hover:text-cobalt">
+            장바구니{cartCount > 0 && ` ${cartCount}`}
+          </Link>
+        </div>
+        <Form action="/products" role="search" className="flex w-full border-b border-line md:w-52">
+          <input
+            name="q"
+            type="search"
+            aria-label="상품 검색"
+            placeholder="상품, 브랜드 검색"
+            className="h-10 min-w-0 flex-1 bg-transparent"
+          />
+          <button className="cursor-pointer px-2 text-sm font-semibold hover:text-cobalt">검색</button>
+        </Form>
+      </div>
+    </header>
+  );
+}
