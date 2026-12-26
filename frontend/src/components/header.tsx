@@ -40,6 +40,9 @@ export function Header() {
           <Link href="/brands" className="shrink-0 py-2 hover:text-cobalt">
             브랜드
           </Link>
+          <Link href="/snaps" className="shrink-0 py-2 hover:text-cobalt">
+            스냅
+          </Link>
           <Link href="/coupons" className="shrink-0 py-2 hover:text-cobalt">
             쿠폰
           </Link>

@@ -11,6 +11,7 @@ const MENU = [
   { href: "/admin/returns", label: "반품·교환" },
   { href: "/admin/coupons", label: "쿠폰" },
   { href: "/admin/questions", label: "문의" },
+  { href: "/admin/snaps", label: "스냅" },
 ] as const;
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {

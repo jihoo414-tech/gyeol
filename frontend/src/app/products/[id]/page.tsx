@@ -12,6 +12,7 @@ import { Gallery } from "./gallery";
 import { Questions } from "./questions";
 import { Reviews } from "./reviews";
 import { Similar } from "./similar";
+import { ProductSnaps } from "./snaps";
 
 export default async function ProductPage({ params }: PageProps<"/products/[id]">) {
   const { id } = await params;
@@ -57,6 +58,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
         <p className="mt-6 max-w-prose leading-relaxed">{description}</p>
         <BuyBox options={options} release={product.release} />
       </div>
+      <ProductSnaps productId={product.id} />
       <Reviews productId={product.id} />
       <Questions productId={product.id} />
       <Suspense>
