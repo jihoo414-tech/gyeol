@@ -67,6 +67,14 @@ class ProductFilterTests {
     }
 
     @Test
+    void 쉼표가_든_사이즈도_나누지_않고_찾는다() throws Exception {
+        product(second, "가디건", SubCategory.KNIT, 20000, "S,M", 1, "L", 0);
+        expectNames("가디건").search("sizes", "S,M");
+        expectNames("가디건", "니트").search("sizes", "S,M", "sizes", "S");
+        expectNames("셔츠", "바지", "니트", "가디건").search("sizes", "");
+    }
+
+    @Test
     void 필터를_함께_쓰면_모두_맞는_상품만_찾는다() throws Exception {
         expectNames("셔츠").search("brandId", first.getId().toString(), "sizes", "L", "sizes", "S",
                 "category", "TOP", "maxPrice", "20000");

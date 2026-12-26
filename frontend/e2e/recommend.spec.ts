@@ -41,3 +41,20 @@ test("상품 상세에서 비슷한 상품으로 이어서 본다", async ({ pag
   await similar.getByRole("link", { name: "헤비 저지 스웨트셔츠" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "헤비 저지 스웨트셔츠" })).toBeVisible();
 });
+
+test("최근 본 상품이 판매 중지돼도 홈에는 볼 수 있는 상품이 나온다", async ({ page, request }) => {
+  const { items } = await (await request.get("/api/products?category=SHOES")).json();
+  // 서버는 없는 상품과 판매를 중지한 상품을 똑같이 뺍니다.
+  const ids = [999991, 999992, 999993, 999994, items[0].id];
+  await page.addInitScript((seen) => localStorage.setItem("gyeol.recent", JSON.stringify(seen)), ids);
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "최근 본 상품" }).getByRole("listitem")).toHaveCount(1);
+});
+
+test("홈에는 최근 본 상품을 네 개까지만 보여 준다", async ({ page, request }) => {
+  const { items } = await (await request.get("/api/products?size=5")).json();
+  const ids: number[] = items.map((product: { id: number }) => product.id);
+  await page.addInitScript((seen) => localStorage.setItem("gyeol.recent", JSON.stringify(seen)), ids);
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "최근 본 상품" }).getByRole("listitem")).toHaveCount(4);
+});

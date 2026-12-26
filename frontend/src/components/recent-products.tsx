@@ -15,9 +15,9 @@ export function RecordView({ productId }: { productId: number }) {
   return null;
 }
 
-function useRecentProducts(limit?: number) {
+function useRecentProducts() {
   const ids = useRecentIds();
-  const query = ids?.slice(0, limit).join(",");
+  const query = ids?.join(",");
   const [result, setResult] = useState<{ query: string; products?: Product[]; error?: string }>();
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export function RecentList() {
 
 /** 홈 화면용. 본 상품이 없거나 불러오지 못하면 자리를 차지하지 않습니다. */
 export function RecentShelf() {
-  const { products } = useRecentProducts(4);
+  const { products } = useRecentProducts();
   if (!products?.length) return null;
   return (
     <section aria-labelledby="recent-title" className="pt-20">
@@ -72,7 +72,8 @@ export function RecentShelf() {
           모두 보기
         </Link>
       </div>
-      <ProductGrid products={products} />
+      {/* 판매를 중지한 상품이 빠진 뒤에 잘라야 빈자리가 생기지 않습니다. */}
+      <ProductGrid products={products.slice(0, 4)} />
     </section>
   );
 }
