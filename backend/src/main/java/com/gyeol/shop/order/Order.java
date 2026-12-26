@@ -1,5 +1,6 @@
 package com.gyeol.shop.order;
 
+import com.gyeol.shop.coupon.MemberCoupon;
 import com.gyeol.shop.member.Member;
 import com.gyeol.shop.product.ProductOption;
 import jakarta.persistence.*;
@@ -35,8 +36,16 @@ public class Order {
     @Column(nullable = false, length = 200)
     private String address;
 
+    /** 할인을 뺀 결제 금액(원) */
     @Column(nullable = false)
     private long totalPrice;
+
+    @Column(nullable = false)
+    private long discountPrice;
+
+    /** 주문에 쓴 쿠폰 이름. 쓰지 않았으면 null입니다. */
+    @Column(length = 50)
+    private String couponName;
 
     @Column(nullable = false)
     private Instant orderedAt;
@@ -58,5 +67,12 @@ public class Order {
         OrderItem item = new OrderItem(this, option, quantity);
         items.add(item);
         totalPrice += item.getLinePrice();
+    }
+
+    /** 상품을 모두 담은 뒤에 불러야 합니다. */
+    public void applyCoupon(MemberCoupon memberCoupon) {
+        discountPrice = memberCoupon.use(totalPrice);
+        couponName = memberCoupon.getCoupon().getName();
+        totalPrice -= discountPrice;
     }
 }

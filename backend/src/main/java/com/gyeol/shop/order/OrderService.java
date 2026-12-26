@@ -3,6 +3,7 @@ package com.gyeol.shop.order;
 import com.gyeol.shop.cart.CartItem;
 import com.gyeol.shop.cart.CartItemRepository;
 import com.gyeol.shop.common.ApiException;
+import com.gyeol.shop.coupon.MemberCouponRepository;
 import com.gyeol.shop.member.MemberRepository;
 import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.ProductOption;
@@ -28,25 +29,27 @@ public class OrderService {
     private final ProductOptionRepository optionRepository;
     private final ProductRepository productRepository;
     private final MemberRepository memberRepository;
+    private final MemberCouponRepository memberCouponRepository;
 
     public record OrderLine(Long productId, String brand, String name, Category category, String colorHex,
                             String size, int unitPrice, int quantity) {
     }
 
     public record OrderResponse(Long id, OrderStatus status, String receiverName, String phone, String address,
-                                long totalPrice, Instant orderedAt, List<OrderLine> items) {
+                                long totalPrice, long discountPrice, String couponName, Instant orderedAt, List<OrderLine> items) {
         static OrderResponse from(Order o) {
             return new OrderResponse(o.getId(), o.getStatus(), o.getReceiverName(), o.getPhone(), o.getAddress(),
-                    o.getTotalPrice(), o.getOrderedAt(), o.getItems().stream()
+                    o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getOrderedAt(), o.getItems().stream()
                     .map(i -> new OrderLine(i.getProductId(), i.getBrandName(), i.getProductName(), i.getCategory(),
                             i.getColorHex(), i.getSize(), i.getUnitPrice(), i.getQuantity()))
                     .toList());
         }
     }
 
-    /** 장바구니 상품을 주문합니다. 재고 차감, 주문 저장, 장바구니 비우기가 한 트랜잭션입니다. */
+    /** 장바구니 상품을 주문합니다. 재고 차감, 쿠폰 사용, 주문 저장, 장바구니 비우기가 한 트랜잭션입니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Long place(Long memberId, Set<Long> cartItemIds, String receiverName, String phone, String address) {
+    public Long place(Long memberId, Set<Long> cartItemIds, String receiverName, String phone, String address,
+                      Long memberCouponId) {
         List<CartItem> cartItems = cartItemRepository.findAllForUpdate(memberId, cartItemIds);
         if (cartItems.size() != cartItemIds.size()) {
             throw ApiException.conflict("장바구니가 변경되었습니다. 다시 확인해 주세요.");
@@ -66,6 +69,10 @@ public class OrderService {
             order.addItem(option, quantity);
             soldByProduct.merge(option.getProduct().getId(), quantity, Integer::sum);
         });
+        if (memberCouponId != null) {
+            order.applyCoupon(memberCouponRepository.findForUpdate(memberCouponId, memberId)
+                    .orElseThrow(() -> ApiException.notFound("쿠폰을 찾을 수 없습니다.")));
+        }
         orderRepository.save(order);
         cartItemRepository.deleteAll(cartItems);
         soldByProduct.forEach(productRepository::increaseSalesCount);

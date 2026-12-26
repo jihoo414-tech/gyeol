@@ -28,7 +28,8 @@ public class OrderController {
             @NotNull(message = "연락처를 입력해 주세요.")
             @Pattern(regexp = "0\\d{1,2}-?\\d{3,4}-?\\d{4}", message = "연락처 형식이 올바르지 않습니다.") String phone,
             @NotBlank(message = "주소를 입력해 주세요.")
-            @Size(max = 200, message = "주소는 200자 이하로 입력해 주세요.") String address) {
+            @Size(max = 200, message = "주소는 200자 이하로 입력해 주세요.") String address,
+            Long memberCouponId) {
     }
 
     public record OrderCreated(Long id) {
@@ -38,7 +39,7 @@ public class OrderController {
     @ResponseStatus(HttpStatus.CREATED)
     public OrderCreated place(@AuthenticationPrincipal LoginMember member, @Valid @RequestBody OrderRequest request) {
         return new OrderCreated(orderService.place(member.getId(), request.cartItemIds(),
-                request.receiverName(), request.phone(), request.address()));
+                request.receiverName(), request.phone(), request.address(), request.memberCouponId()));
     }
 
     @GetMapping
