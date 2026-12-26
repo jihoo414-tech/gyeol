@@ -8,7 +8,7 @@ import { CATEGORIES } from "@/lib/types";
 import { useSession } from "./session";
 
 export function Header() {
-  const { member, cartCount, wishedIds, refresh } = useSession();
+  const { member, cartCount, wishedIds, unreadAlerts, refresh } = useSession();
   const router = useRouter();
 
   async function logout() {
@@ -52,6 +52,11 @@ export function Header() {
               )}
               <Link href="/orders" className="py-2 hover:text-cobalt">
                 주문 내역
+              </Link>
+              <Link href="/restock-alerts" className="py-2 hover:text-cobalt">
+                <span className="sr-only">재입고 </span>
+                알림
+                {unreadAlerts > 0 && <span className="font-semibold text-cobalt"> {unreadAlerts}</span>}
               </Link>
               <button type="button" onClick={logout} className="cursor-pointer py-2 hover:text-cobalt">
                 로그아웃
