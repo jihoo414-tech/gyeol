@@ -17,10 +17,12 @@ public class ProductController {
     private final ProductRepository productRepository;
 
     public record ProductSummary(Long id, String brand, String name, Category category,
-                                 int listPrice, int discountRate, int salePrice, String colorHex) {
+                                 int listPrice, int discountRate, int salePrice, String colorHex,
+                                 Double averageRating, long reviewCount) {
         public static ProductSummary from(Product p) {
             return new ProductSummary(p.getId(), p.getBrand().getName(), p.getName(), p.getCategory(),
-                    p.getListPrice(), p.getDiscountRate(), p.getSalePrice(), p.getColorHex());
+                    p.getListPrice(), p.getDiscountRate(), p.getSalePrice(), p.getColorHex(),
+                    p.getAverageRating(), p.getReviewCount());
         }
     }
 

@@ -1,6 +1,7 @@
 package com.gyeol.shop;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -13,6 +14,7 @@ import com.gyeol.shop.member.MemberService;
 import com.gyeol.shop.order.OrderService;
 import com.gyeol.shop.product.*;
 import com.gyeol.shop.review.ReviewService;
+import com.gyeol.shop.review.ReviewSort;
 import com.gyeol.shop.wish.WishService;
 import java.time.Instant;
 import java.util.Set;
@@ -103,7 +105,7 @@ class ReviewWishTests {
         mvc.perform(put("/api/reviews/" + id).with(user(author)).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(edited)).andExpect(status().isNoContent());
         assertThat(reviewService.mine(author.getId(), product.getId()).review().content()).isEqualTo("보통이에요");
-        assertThat(reviewService.list(product.getId(), 0).averageRating()).isEqualTo(2.5);
+        assertThat(reviewService.list(product.getId(), ReviewSort.NEWEST, 0).averageRating()).isEqualTo(2.5);
 
         mvc.perform(delete("/api/reviews/" + id).with(user(author)).with(csrf())).andExpect(status().isNoContent());
         var mine = reviewService.mine(author.getId(), product.getId());
@@ -112,12 +114,51 @@ class ReviewWishTests {
     }
 
     @Test
+    void 리뷰를_별점순으로_보고_상품에는_평균과_개수가_나온다() throws Exception {
+        Product product = product();
+        String url = "/api/products/" + product.getId();
+        mvc.perform(get(url))
+                .andExpect(jsonPath("$.product.averageRating").isEmpty())
+                .andExpect(jsonPath("$.product.reviewCount").value(0));
+
+        LoginMember last = null;
+        for (int rating : new int[] {3, 5, 1, 5}) {
+            last = member("테스터");
+            buy(last, product);
+            reviewService.write(last.getId(), product.getId(), rating, rating + "점");
+        }
+        Long lastId = reviewService.mine(last.getId(), product.getId()).review().id();
+
+        expectRatings(mvc.perform(get(url + "/reviews")), 5, 1, 5, 3);
+        expectRatings(mvc.perform(get(url + "/reviews").param("sort", "RATING_ASC")), 1, 3, 5, 5);
+        // 별점이 같으면 나중에 쓴 리뷰가 앞에 옵니다.
+        expectRatings(mvc.perform(get(url + "/reviews").param("sort", "RATING_DESC")), 5, 5, 3, 1)
+                .andExpect(jsonPath("$.reviews.items[0].id").value(lastId));
+        mvc.perform(get(url + "/reviews").param("sort", "WRONG")).andExpect(status().isBadRequest());
+
+        // 상세, 목록, 찜, 랭킹이 모두 같은 값을 씁니다.
+        mvc.perform(get(url))
+                .andExpect(jsonPath("$.product.averageRating").value(3.5))
+                .andExpect(jsonPath("$.product.reviewCount").value(4));
+        mvc.perform(get("/api/products").param("q", product.getBrand().getName()))
+                .andExpect(jsonPath("$.items[0].averageRating").value(3.5))
+                .andExpect(jsonPath("$.items[0].reviewCount").value(4));
+        wishService.add(last.getId(), product.getId());
+        assertThat(wishService.list(last.getId()).getFirst().reviewCount()).isEqualTo(4);
+
+        reviewService.delete(last.getId(), lastId);
+        mvc.perform(get(url))
+                .andExpect(jsonPath("$.product.averageRating").value(3.0))
+                .andExpect(jsonPath("$.product.reviewCount").value(3));
+    }
+
+    @Test
     void 리뷰를_동시에_등록해도_하나만_남는다() throws Exception {
         Product product = product();
         LoginMember buyer = member("테스터");
         buy(buyer, product);
         assertThat(successes(() -> reviewService.write(buyer.getId(), product.getId(), 5, "좋아요"))).isEqualTo(1);
-        assertThat(reviewService.list(product.getId(), 0).reviews().totalItems()).isEqualTo(1);
+        assertThat(reviewService.list(product.getId(), ReviewSort.NEWEST, 0).reviews().totalItems()).isEqualTo(1);
     }
 
     @Test
@@ -171,6 +212,11 @@ class ReviewWishTests {
             }
             return sum;
         }
+    }
+
+    private static ResultActions expectRatings(ResultActions result, Integer... ratings) throws Exception {
+        return result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviews.items[*].rating").value(contains(ratings)));
     }
 
     private ResultActions write(LoginMember member, String body) throws Exception {
