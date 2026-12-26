@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
-import { addToCart, placeOrder, signInAsAdmin, signUp } from "./helpers";
+import { expect, test, type Locator } from "@playwright/test";
+import { addToCart, openProduct, placeOrder, signInAsAdmin, signUp } from "./helpers";
 
 test("일반 회원은 관리 화면을 볼 수 없다", async ({ page }) => {
   await signUp(page);
@@ -15,6 +15,7 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await page.getByRole("link", { name: "상품 등록" }).click();
   await page.getByLabel("브랜드").fill("소금창고");
   await page.getByLabel("상품 이름").fill(name);
+  await page.locator("select[name=subCategory]").selectOption({ label: "셔츠" });
   await page.getByLabel("정가(원)").fill("50000");
   await page.getByLabel("설명").fill("테스트로 만든 상품입니다.");
   await page.getByLabel("사이즈", { exact: true }).fill("M");
@@ -34,6 +35,7 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await page.getByRole("link", { name: "상점에서 보기" }).click();
   // 숨겨진 이전 화면에도 같은 글자가 있을 수 있어, 상점 화면에만 있는 버튼으로 이동을 확인합니다.
   await expect(page.getByRole("button", { name: "장바구니 담기" })).toBeVisible();
+  await expect(main.getByRole("navigation", { name: "상품 위치" })).toContainText("셔츠");
   await expect(main.getByText("40,000원").filter({ visible: true })).toBeVisible();
   const shopUrl = page.url();
 
@@ -90,6 +92,53 @@ test("관리자가 배송을 시작하면 고객은 취소할 수 없다", async
   await row.getByRole("button", { name: "배송 완료" }).click();
   await expect(row).toContainText("배송 완료");
   await admin.close();
+});
+
+test("관리자가 올린 사진이 상점과 주문 내역에 보인다", async ({ page }) => {
+  const name = `사진 상품 ${randomUUID().slice(0, 8)}`;
+  const main = page.getByRole("main");
+  /** 화면을 찍은 PNG를 상품 사진으로 씁니다. */
+  const photo = async (fileName: string) => ({
+    name: fileName,
+    mimeType: "image/png",
+    buffer: await page.screenshot(),
+  });
+  /** 주소만 있고 깨진 사진이 아닌지 실제로 그려진 크기로 확인합니다. */
+  const expectDrawn = (image: Locator) =>
+    expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+
+  await signInAsAdmin(page, "/admin/products/new");
+  await page.getByLabel("브랜드").fill("소금창고");
+  await page.getByLabel("상품 이름").fill(name);
+  await page.getByLabel("정가(원)").fill("50000");
+  await page.getByLabel("설명").fill("사진 테스트 상품입니다.");
+  await page.getByLabel("사이즈", { exact: true }).fill("M");
+  await page.getByLabel("재고", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "등록하기" }).click();
+
+  const photos = page.getByRole("region", { name: "사진" });
+  const input = photos.getByLabel(/^사진 추가/);
+  await input.setInputFiles([await photo("a.png"), await photo("b.png")]);
+  await expect(photos).toContainText("사진 2장을 올렸습니다.");
+  await expectDrawn(photos.getByRole("img", { name: "상품 사진 1" }));
+  const second = await photos.getByRole("img", { name: "상품 사진 2" }).getAttribute("src");
+  await photos.getByRole("button", { name: "사진 2 대표로 지정" }).click();
+  await expect(photos.getByRole("img", { name: "상품 사진 1" })).toHaveAttribute("src", second!);
+
+  await input.setInputFiles({ name: "memo.txt", mimeType: "text/plain", buffer: Buffer.from("사진 아님") });
+  await expect(photos).toContainText("memo.txt 파일을 사진으로 열 수 없습니다.");
+  page.on("dialog", (dialog) => dialog.accept());
+  await photos.getByRole("button", { name: "사진 2 삭제" }).click();
+  await expect(photos.getByRole("listitem")).toHaveCount(1);
+
+  await page.goto(`/products?q=${encodeURIComponent(name)}`);
+  await expectDrawn(main.getByRole("link", { name }).locator("img"));
+  await openProduct(page, name);
+  await expectDrawn(main.getByRole("img", { name: `${name} 사진 1` }));
+  await addToCart(page, name);
+  await expectDrawn(main.locator("li img").filter({ visible: true }));
+  await placeOrder(page);
+  await expectDrawn(main.locator("li img").filter({ visible: true }));
 });
 
 test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 보인다", async ({ page, browser }) => {

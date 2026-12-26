@@ -11,6 +11,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 /** /api/admin 아래는 SecurityConfig에서 관리자만 허용합니다. */
 @RestController
@@ -27,7 +28,7 @@ public class AdminProductController {
             @Size(max = 50, message = "브랜드는 50자 이하로 입력해 주세요.") String brand,
             @NotBlank(message = "상품 이름을 입력해 주세요.")
             @Size(max = 100, message = "상품 이름은 100자 이하로 입력해 주세요.") String name,
-            @NotNull(message = "분류를 선택해 주세요.") Category category,
+            @NotNull(message = "분류를 선택해 주세요.") SubCategory subCategory,
             @NotBlank(message = "설명을 입력해 주세요.")
             @Size(max = 1000, message = "설명은 1000자 이하로 입력해 주세요.") String description,
             @Min(value = 10, message = "정가는 10원 이상이어야 합니다.")
@@ -37,7 +38,7 @@ public class AdminProductController {
             @NotNull(message = "색상을 선택해 주세요.")
             @Pattern(regexp = "#[0-9a-fA-F]{6}", message = "색상 형식이 올바르지 않습니다.") String colorHex) {
         ProductForm toForm() {
-            return new ProductForm(brand, name, category, description, listPrice, discountRate, colorHex);
+            return new ProductForm(brand, name, subCategory, description, listPrice, discountRate, colorHex);
         }
     }
 
@@ -63,6 +64,9 @@ public class AdminProductController {
     }
 
     public record ProductCreated(Long id) {
+    }
+
+    public record ImageAdded(String imageId) {
     }
 
     public record StockResponse(int stock) {
@@ -102,6 +106,24 @@ public class AdminProductController {
     @ResponseStatus(HttpStatus.CREATED)
     public void addOption(@PathVariable Long id, @Valid @RequestBody OptionRequest request) {
         productService.addOption(id, request.size(), request.stock());
+    }
+
+    @PostMapping("/products/{id}/images")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ImageAdded addImage(@PathVariable Long id, @RequestParam MultipartFile file) {
+        return new ImageAdded(productService.addImage(id, file));
+    }
+
+    @PutMapping("/products/{id}/images/{imageId}/main")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void makeMainImage(@PathVariable Long id, @PathVariable String imageId) {
+        productService.makeMainImage(id, imageId);
+    }
+
+    @DeleteMapping("/products/{id}/images/{imageId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeImage(@PathVariable Long id, @PathVariable String imageId) {
+        productService.removeImage(id, imageId);
     }
 
     @PostMapping("/options/{id}/stock")

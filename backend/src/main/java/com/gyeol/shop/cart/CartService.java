@@ -20,13 +20,13 @@ public class CartService {
     private final MemberRepository memberRepository;
 
     public record CartLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
-                           String size, int unitPrice, int quantity, int stock) {
+                           String imageId, String size, int unitPrice, int quantity, int stock) {
         static CartLine from(CartItem item) {
             var option = item.getOption();
             var product = option.getProduct();
             return new CartLine(item.getId(), product.getId(), product.getBrand().getName(), product.getName(),
-                    product.getCategory(), product.getColorHex(), option.getSize(), product.getSalePrice(),
-                    item.getQuantity(), option.getAvailableStock());
+                    product.getCategory(), product.getColorHex(), product.getMainImageId(), option.getSize(),
+                    product.getSalePrice(), item.getQuantity(), option.getAvailableStock());
         }
     }
 

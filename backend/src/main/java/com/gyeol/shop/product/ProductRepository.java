@@ -1,5 +1,7 @@
 package com.gyeol.shop.product;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -10,13 +12,47 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
-    @EntityGraph(attributePaths = "brand")
-    @Query("""
-            select p from Product p
-            where p.onSale and (:category is null or p.category = :category)
+    /** 상점에 보이는 상품을 분류와 검색어로 고르는 조건. 목록과 필터 항목이 같은 조건을 씁니다. */
+    String IN_CATEGORY = """
+            p.onSale and (:category is null or p.category = :category)
               and (lower(p.name) like :pattern escape '!' or lower(p.brand.name) like :pattern escape '!')
+            """;
+
+    String IN_SHOP = IN_CATEGORY + " and (:subCategory is null or p.subCategory = :subCategory) ";
+
+    /** 분류 안에 상품이 있는 하위 분류. 순서는 정하지 않습니다. */
+    @Query("select distinct p.subCategory from Product p where " + IN_CATEGORY
+            + " and (:brandId is null or p.brand.id = :brandId)")
+    List<SubCategory> findSubCategories(Category category, String pattern, Long brandId);
+
+    /** brandIds와 sizes가 비어 있으면 그 조건은 보지 않습니다. 사이즈는 재고가 있는 것만 찾습니다. */
+    @EntityGraph(attributePaths = "brand")
+    @Query("select p from Product p where " + IN_SHOP + """
+              and p.salePrice between :minPrice and :maxPrice
+              and (:#{#brandIds.isEmpty()} = true or p.brand.id in :brandIds)
+              and (:#{#sizes.isEmpty()} = true or exists (
+                  select o.id from ProductOption o where o.product = p and o.stock > 0 and o.size in :sizes))
             """)
-    Page<Product> search(Category category, String pattern, Pageable pageable);
+    Page<Product> search(Category category, SubCategory subCategory, String pattern,
+                         Collection<Long> brandIds, Collection<String> sizes, int minPrice, int maxPrice, Pageable pageable);
+
+    @Query("select distinct b from Product p join p.brand b where " + IN_SHOP + " order by b.name")
+    List<Brand> findBrands(Category category, SubCategory subCategory, String pattern);
+
+    @Query("select distinct o.size from ProductOption o join o.product p where o.stock > 0 and " + IN_SHOP
+            + " and (:brandId is null or p.brand.id = :brandId)")
+    List<String> findSizesInStock(Category category, SubCategory subCategory, String pattern, Long brandId);
+
+    @Query("select min(p.salePrice) as min, max(p.salePrice) as max from Product p where " + IN_SHOP
+            + " and (:brandId is null or p.brand.id = :brandId)")
+    PriceRange findPriceRange(Category category, SubCategory subCategory, String pattern, Long brandId);
+
+    /** 상품이 하나도 없으면 둘 다 null입니다. */
+    interface PriceRange {
+        Integer getMin();
+
+        Integer getMax();
+    }
 
     /** 관리자 화면용. 판매를 중지한 상품도 찾습니다. */
     @EntityGraph(attributePaths = "brand")

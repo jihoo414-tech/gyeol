@@ -69,6 +69,8 @@ export function AlertList() {
                   category={product.category}
                   color={product.colorHex}
                   seed={product.id}
+                  imageId={product.imageId}
+                  sizes="80px"
                   className="aspect-[5/6] w-20 shrink-0"
                 />
                 <span className="min-w-0">

@@ -8,6 +8,41 @@ export const CATEGORIES: { value: Category; label: string }[] = [
   { value: "BAG", label: "가방" },
 ];
 
+/** 하위 분류. 서버의 SubCategory와 같은 값을 씁니다. */
+export const SUB_CATEGORIES = [
+  { value: "JACKET", label: "재킷", category: "OUTER" },
+  { value: "COAT", label: "코트", category: "OUTER" },
+  { value: "PADDING", label: "패딩", category: "OUTER" },
+  { value: "CARDIGAN", label: "카디건", category: "OUTER" },
+  { value: "OUTER_ETC", label: "기타 아우터", category: "OUTER" },
+  { value: "TSHIRT", label: "티셔츠", category: "TOP" },
+  { value: "SHIRT", label: "셔츠", category: "TOP" },
+  { value: "KNIT", label: "니트", category: "TOP" },
+  { value: "SWEATSHIRT", label: "스웨트셔츠", category: "TOP" },
+  { value: "HOODIE", label: "후드", category: "TOP" },
+  { value: "TOP_ETC", label: "기타 상의", category: "TOP" },
+  { value: "DENIM", label: "데님", category: "PANTS" },
+  { value: "SLACKS", label: "슬랙스", category: "PANTS" },
+  { value: "COTTON_PANTS", label: "면바지", category: "PANTS" },
+  { value: "CARGO_PANTS", label: "카고 팬츠", category: "PANTS" },
+  { value: "TRAINING_PANTS", label: "트레이닝 팬츠", category: "PANTS" },
+  { value: "SHORTS", label: "반바지", category: "PANTS" },
+  { value: "PANTS_ETC", label: "기타 바지", category: "PANTS" },
+  { value: "SNEAKERS", label: "스니커즈", category: "SHOES" },
+  { value: "DRESS_SHOES", label: "구두", category: "SHOES" },
+  { value: "BOOTS", label: "부츠", category: "SHOES" },
+  { value: "OUTDOOR_SHOES", label: "등산화", category: "SHOES" },
+  { value: "SANDALS", label: "샌들", category: "SHOES" },
+  { value: "SHOES_ETC", label: "기타 신발", category: "SHOES" },
+  { value: "TOTE_BAG", label: "토트백", category: "BAG" },
+  { value: "BACKPACK", label: "백팩", category: "BAG" },
+  { value: "SHOULDER_BAG", label: "숄더백", category: "BAG" },
+  { value: "CROSSBODY_BAG", label: "크로스백", category: "BAG" },
+  { value: "BAG_ETC", label: "기타 가방", category: "BAG" },
+] as const satisfies { value: string; label: string; category: Category }[];
+
+export type SubCategory = (typeof SUB_CATEGORIES)[number]["value"];
+
 export const SORTS = [
   { value: "POPULAR", label: "많이 팔린 순" },
   { value: "NEWEST", label: "새로 나온 순" },
@@ -17,17 +52,23 @@ export const SORTS = [
 
 export type Product = {
   id: number;
+  brandId: number;
   brand: string;
   name: string;
   category: Category;
+  subCategory: SubCategory;
   listPrice: number;
   discountRate: number;
   salePrice: number;
   colorHex: string;
+  /** 대표 사진. 없으면 분류별 그림을 보여 줍니다. */
+  imageId: string | null;
   /** 리뷰가 없으면 null */
   averageRating: number | null;
   reviewCount: number;
 };
+
+export const imageSrc = (imageId: string) => `/api/images/${imageId}`;
 
 export type ProductOption = { id: number; size: string; stock: number };
 
@@ -35,7 +76,22 @@ export type ProductDetail = {
   product: Product;
   description: string;
   options: ProductOption[];
+  imageIds: string[];
 };
+
+/** 필터에서 고를 수 있는 항목. 상품이 없으면 가격은 null입니다. */
+export type FilterOptions = {
+  /** 고른 하위 분류와 상관없이, 분류 안에 상품이 있는 하위 분류 */
+  subCategories: SubCategory[];
+  brands: { id: number; name: string }[];
+  sizes: string[];
+  minPrice: number | null;
+  maxPrice: number | null;
+};
+
+export type BrandSummary = { id: number; name: string; productCount: number };
+
+export type BrandDetail = { id: number; name: string; categories: Category[] };
 
 export type Page<T> = { items: T[]; page: number; totalPages: number; totalItems: number };
 
@@ -48,6 +104,7 @@ export type CartLine = {
   name: string;
   category: Category;
   colorHex: string;
+  imageId: string | null;
   size: string;
   unitPrice: number;
   quantity: number;
@@ -125,7 +182,14 @@ export type Order = {
   items: OrderItem[];
 };
 
-export type Review = { id: number; rating: number; content: string; author: string; createdAt: string };
+export type Review = {
+  id: number;
+  rating: number;
+  content: string;
+  author: string;
+  createdAt: string;
+  imageIds: string[];
+};
 
 export const REVIEW_SORTS = [
   { value: "NEWEST", label: "최신순" },

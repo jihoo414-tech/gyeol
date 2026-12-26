@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api")
@@ -35,6 +36,9 @@ public class ReviewController {
     }
 
     public record ReviewCreated(Long id) {
+    }
+
+    public record ImageAdded(String imageId) {
     }
 
     /** 로그인하지 않아도 볼 수 있습니다. */
@@ -68,5 +72,19 @@ public class ReviewController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal LoginMember member, @PathVariable Long id) {
         reviewService.delete(member.getId(), id);
+    }
+
+    @PostMapping("/reviews/{id}/images")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ImageAdded addImage(@AuthenticationPrincipal LoginMember member, @PathVariable Long id,
+                               @RequestParam MultipartFile file) {
+        return new ImageAdded(reviewService.addImage(member.getId(), id, file));
+    }
+
+    @DeleteMapping("/reviews/{id}/images/{imageId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeImage(@AuthenticationPrincipal LoginMember member, @PathVariable Long id,
+                            @PathVariable String imageId) {
+        reviewService.removeImage(member.getId(), id, imageId);
     }
 }

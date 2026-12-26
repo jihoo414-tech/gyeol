@@ -17,7 +17,7 @@ import com.gyeol.shop.order.ReturnService;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
-import com.gyeol.shop.product.Category;
+import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.restock.RestockAlertService;
 import com.gyeol.shop.restock.RestockAlertService.AlertResponse;
 import java.util.List;
@@ -206,7 +206,7 @@ class RestockAlertTests {
     }
 
     private Long product(int stock) {
-        return productService.create(new ProductForm("소금창고", "재입고-" + UUID.randomUUID(), Category.TOP, "설명",
+        return productService.create(new ProductForm("소금창고", "재입고-" + UUID.randomUUID(), SubCategory.TSHIRT, "설명",
                 10000, 0, "#000000"), List.of(new NewOption("M", stock)));
     }
 
