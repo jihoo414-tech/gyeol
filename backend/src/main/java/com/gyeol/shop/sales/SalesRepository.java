@@ -10,15 +10,16 @@ import org.springframework.data.repository.Repository;
 /** 기간은 모두 주문한 시각으로 찾고, from은 포함하고 until은 포함하지 않습니다. */
 public interface SalesRepository extends Repository<Order, Long> {
 
-    /** 주문 한 건의 금액. paid는 할인을 뺀 결제 금액이고, refunded는 완료한 반품만 더합니다. */
-    record OrderAmount(Instant orderedAt, boolean canceled, long paid, long couponDiscount, long refunded) {
+    /** 주문 한 건의 금액. paid는 쿠폰 할인과 적립금을 뺀 결제 금액이고, refunded는 완료한 반품만 더합니다. */
+    record OrderAmount(Instant orderedAt, boolean canceled, long paid, long couponDiscount, long usedPoints,
+                       long refunded) {
     }
 
     /** returned는 완료한 반품만 세고 교환은 세지 않습니다. */
     record ReturnCount(long delivered, long returned) {
     }
 
-    /** sold는 반품을 뺀 수량, amount는 그 수량의 판매가 합계(쿠폰 할인 전)입니다. */
+    /** sold는 반품을 뺀 수량, amount는 그 수량의 판매가 합계(쿠폰 할인과 적립금을 빼기 전)입니다. */
     record ProductSales(Long productId, String brand, String name, long sold, long returned, long amount) {
     }
 
@@ -29,7 +30,7 @@ public interface SalesRepository extends Repository<Order, Long> {
             select new com.gyeol.shop.sales.SalesRepository$OrderAmount(
                 o.orderedAt,
                 case when o.status = com.gyeol.shop.order.OrderStatus.CANCELED then true else false end,
-                o.totalPrice, o.discountPrice,
+                o.totalPrice, o.discountPrice, o.usedPoints,
                 (select coalesce(sum(r.refundPrice), 0) from OrderReturn r
                  where r.orderItem.order = o and r.status = com.gyeol.shop.order.ReturnStatus.COMPLETED))
             from Order o

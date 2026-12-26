@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { GarmentTile } from "@/components/garment";
 import { Price } from "@/components/product-card";
+import { RecordView } from "@/components/recent-products";
 import { WishButton } from "@/components/wish-button";
 import { getProduct } from "@/lib/server-api";
-import { CATEGORIES } from "@/lib/types";
+import { CATEGORIES, SUB_CATEGORIES } from "@/lib/types";
 import { BuyBox } from "./buy-box";
 import { Gallery } from "./gallery";
+import { Questions } from "./questions";
 import { Reviews } from "./reviews";
+import { Similar } from "./similar";
 
 export default async function ProductPage({ params }: PageProps<"/products/[id]">) {
   const { id } = await params;
@@ -15,6 +19,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
   if (!detail) notFound();
   const { product, description, options, imageIds } = detail;
   const category = CATEGORIES.find((c) => c.value === product.category);
+  const subCategory = SUB_CATEGORIES.find((s) => s.value === product.subCategory);
 
   return (
     <article className="mx-auto grid max-w-6xl gap-10 px-4 pt-8 md:grid-cols-[1.2fr_1fr] md:gap-16 md:pt-12">
@@ -30,12 +35,21 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
         />
       )}
       <div className="md:pt-6">
-        <Link
-          href={`/products?category=${product.category}`}
-          className="text-sm text-muted underline underline-offset-4 hover:text-cobalt"
-        >
-          {category?.label}
-        </Link>
+        <nav aria-label="상품 위치" className="flex gap-2 text-sm text-muted">
+          <Link
+            href={`/products?category=${product.category}`}
+            className="underline underline-offset-4 hover:text-cobalt"
+          >
+            {category?.label}
+          </Link>
+          <span aria-hidden>›</span>
+          <Link
+            href={`/products?category=${product.category}&subCategory=${product.subCategory}`}
+            className="underline underline-offset-4 hover:text-cobalt"
+          >
+            {subCategory?.label}
+          </Link>
+        </nav>
         <p className="mt-6">
           <Link href={`/brands/${product.brandId}`} className="underline-offset-4 hover:text-cobalt hover:underline">
             {product.brand}
@@ -47,9 +61,14 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
           <WishButton product={product} />
         </div>
         <p className="mt-6 max-w-prose leading-relaxed">{description}</p>
-        <BuyBox productId={product.id} options={options} />
+        <BuyBox productId={product.id} options={options} release={product.release} />
       </div>
       <Reviews productId={product.id} />
+      <Questions productId={product.id} />
+      <Suspense>
+        <Similar productId={product.id} />
+      </Suspense>
+      <RecordView productId={product.id} />
     </article>
   );
 }

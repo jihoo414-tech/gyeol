@@ -4,6 +4,8 @@ import com.gyeol.shop.member.Member;
 import com.gyeol.shop.product.Product;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.*;
 
 /** 한 회원이 상품마다 하나씩 쓸 수 있습니다. */
@@ -34,6 +36,10 @@ public class Review {
     @Column(nullable = false)
     private Instant createdAt;
 
+    @OneToMany(mappedBy = "review", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    private List<ReviewImage> images = new ArrayList<>();
+
     public Review(Product product, Member member, int rating, String content) {
         this.product = product;
         this.member = member;
@@ -44,5 +50,9 @@ public class Review {
     public void edit(int rating, String content) {
         this.rating = rating;
         this.content = content.strip();
+    }
+
+    void addImage(String imageId) {
+        images.add(new ReviewImage(this, imageId));
     }
 }

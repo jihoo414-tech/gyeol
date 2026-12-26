@@ -18,12 +18,14 @@ public class ProductController {
     private final ProductRepository productRepository;
 
     public record ProductSummary(Long id, Long brandId, String brand, String name, Category category,
-                                 int listPrice, int discountRate, int salePrice, String colorHex,
-                                 String imageId, Double averageRating, long reviewCount) {
+                                 SubCategory subCategory, int listPrice, int discountRate, int salePrice,
+                                 String colorHex, String imageId, Double averageRating, long reviewCount,
+                                 ReleaseInfo release) {
         public static ProductSummary from(Product p) {
             return new ProductSummary(p.getId(), p.getBrand().getId(), p.getBrand().getName(), p.getName(),
-                    p.getCategory(), p.getListPrice(), p.getDiscountRate(), p.getSalePrice(), p.getColorHex(),
-                    p.getMainImageId(), p.getAverageRating(), p.getReviewCount());
+                    p.getCategory(), p.getSubCategory(), p.getListPrice(), p.getDiscountRate(), p.getSalePrice(),
+                    p.getColorHex(), p.getMainImageId(), p.getAverageRating(), p.getReviewCount(),
+                    ReleaseInfo.from(p));
         }
     }
 
@@ -40,13 +42,17 @@ public class ProductController {
     public record BrandOption(Long id, String name) {
     }
 
-    /** 상품 목록에서 고를 수 있는 필터 항목. 상품이 없으면 가격은 null입니다. */
-    public record FilterOptions(List<BrandOption> brands, List<String> sizes, Integer minPrice, Integer maxPrice) {
+    /**
+     * 상품 목록에서 고를 수 있는 필터 항목. 상품이 없으면 가격은 null입니다.
+     * subCategories는 다른 하위 분류로 옮길 수 있게 지금 고른 하위 분류와 상관없이 모두 넣습니다.
+     */
+    public record FilterOptions(List<SubCategory> subCategories, List<BrandOption> brands, List<String> sizes, Integer minPrice, Integer maxPrice) {
     }
 
     @GetMapping
     @Transactional(readOnly = true)
     public PageResponse<ProductSummary> list(@RequestParam(required = false) Category category,
+                                             @RequestParam(required = false) SubCategory subCategory,
                                              @RequestParam(defaultValue = "") String q,
                                              @RequestParam(defaultValue = "") List<Long> brandId,
                                              @RequestParam(defaultValue = "") List<String> sizes,
@@ -63,23 +69,25 @@ public class ProductController {
         }
         var pageable = PageRequest.of(page, size, sort.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
         return PageResponse.from(productRepository
-                .search(category, toPattern(q), brandId, sizes, minPrice, maxPrice, pageable)
+                .search(category, subCategory, toPattern(q), brandId, sizes, minPrice, maxPrice, pageable)
                 .map(ProductSummary::from));
     }
 
-    /** 이미 고른 필터와 상관없이 분류, 검색어, 브랜드 화면 안에서 고를 수 있는 항목을 모두 돌려줍니다. */
+    /** 이미 고른 필터와 상관없이 분류, 하위 분류, 검색어, 브랜드 화면 안에서 고를 수 있는 항목을 모두 돌려줍니다. */
     @GetMapping("/filters")
     public FilterOptions filters(@RequestParam(required = false) Category category,
+                                 @RequestParam(required = false) SubCategory subCategory,
                                  @RequestParam(defaultValue = "") String q,
                                  @RequestParam(required = false) Long brandId) {
         String pattern = toPattern(q);
-        var brands = productRepository.findBrands(category, pattern).stream()
+        var subCategories = productRepository.findSubCategories(category, pattern, brandId).stream().sorted().toList();
+        var brands = productRepository.findBrands(category, subCategory, pattern).stream()
                 .filter(b -> brandId == null || b.getId().equals(brandId))
                 .map(b -> new BrandOption(b.getId(), b.getName())).toList();
-        var sizes = productRepository.findSizesInStock(category, pattern, brandId).stream()
+        var sizes = productRepository.findSizesInStock(category, subCategory, pattern, brandId).stream()
                 .sorted(SizeOrder.INSTANCE).toList();
-        var price = productRepository.findPriceRange(category, pattern, brandId);
-        return new FilterOptions(brands, sizes, price.getMin(), price.getMax());
+        var price = productRepository.findPriceRange(category, subCategory, pattern, brandId);
+        return new FilterOptions(subCategories, brands, sizes, price.getMin(), price.getMax());
     }
 
     @GetMapping("/{id}")

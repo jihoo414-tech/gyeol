@@ -19,7 +19,7 @@ import com.gyeol.shop.order.ReturnService;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
-import com.gyeol.shop.product.Category;
+import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.sales.SalesService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -64,16 +64,22 @@ class SalesTests {
     }
 
     @Test
-    void 취소와_완료한_반품과_쿠폰_할인을_뺀_매출을_계산한다() {
+    void 취소와_완료한_반품과_쿠폰과_적립금을_뺀_매출을_계산한다() {
         LocalDate day = LocalDate.of(2020, 3, 10);
-        Long product = product(10000, 50);
+        Long product = productService.create(new ProductForm("소금창고", "매출-" + UUID.randomUUID(),
+                SubCategory.TSHIRT, "설명", 10000, 0, "#000000"), List.of(new NewOption("M", 50), new NewOption("L", 50)));
+        tx.executeWithoutResult(s -> em.createQuery("update Member m set m.pointBalance = 2000 where m.id = :id")
+                .setParameter("id", buyer.getId()).executeUpdate());
         Coupon coupon = couponRepository.save(Coupon.builder().name("매출 쿠폰").discountType(DiscountType.FIXED)
                 .discountValue(3000).totalQuantity(1).expiresAt(Instant.now().plusSeconds(3600)).build());
 
-        // 결제 27,000원. 1개는 반품을 완료하고 1개는 신청만 합니다.
-        Long returned = order(product, 3, couponService.issue(buyer.getId(), coupon.getId()), "2020-03-10T03:00:00Z");
+        // 결제 25,000원. 1개는 반품, 1개는 교환을 완료하고 1개는 반품을 신청만 합니다.
+        Long returned = order(product, 3, couponService.issue(buyer.getId(), coupon.getId()), 2000,
+                "2020-03-10T03:00:00Z");
         deliver(returned);
         returnService.complete(requestReturn(returned));
+        Long itemId = orderService.get(buyer.getId(), returned).items().getFirst().id();
+        returnService.complete(returnService.request(buyer.getId(), returned, itemId, 1, ReturnReason.SIZE, null, "L"));
         requestReturn(returned);
         Long canceled = order(product, 5, null, "2020-03-10T03:00:00Z");
         orderService.cancel(buyer.getId(), canceled);
@@ -81,7 +87,7 @@ class SalesTests {
 
         var report = salesService.report(day, day);
         assertThat(report.summary()).isEqualTo(
-                new SalesService.Summary(40000, 3000, 37000, 9000, 28000, 2, 1, 50000));
+                new SalesService.Summary(40000, 3000, 2000, 35000, 8333, 26667, 2, 1, 50000));
         // 반품률은 배송이 끝난 수량을 기준으로 합니다.
         assertThat(report.returns().delivered()).isEqualTo(3);
         assertThat(report.returns().returned()).isEqualTo(1);
@@ -158,9 +164,13 @@ class SalesTests {
     }
 
     private Long order(Long productId, int quantity, Long memberCouponId, String orderedAt) {
+        return order(productId, quantity, memberCouponId, 0, orderedAt);
+    }
+
+    private Long order(Long productId, int quantity, Long memberCouponId, long usedPoints, String orderedAt) {
         cartService.add(buyer.getId(), productService.get(productId).options().getFirst().id(), quantity);
         Long id = orderService.place(buyer.getId(), Set.of(cartService.list(buyer.getId()).getFirst().id()),
-                "테스터", "010-0000-0000", "서울시 테스트로 1", memberCouponId, null);
+                "테스터", "010-0000-0000", "서울시 테스트로 1", memberCouponId, usedPoints, null);
         // 앱이 저장하는 방식 그대로 시각을 바꾸려고 JDBC 대신 JPA로 고칩니다.
         tx.executeWithoutResult(s -> em.createQuery("update Order o set o.orderedAt = :at where o.id = :id")
                 .setParameter("at", Instant.parse(orderedAt)).setParameter("id", id).executeUpdate());
@@ -175,11 +185,11 @@ class SalesTests {
 
     private Long requestReturn(Long orderId) {
         Long itemId = orderService.get(buyer.getId(), orderId).items().getFirst().id();
-        return returnService.request(buyer.getId(), orderId, itemId, 1, ReturnReason.SIZE, null);
+        return returnService.request(buyer.getId(), orderId, itemId, 1, ReturnReason.SIZE, null, null);
     }
 
     private Long product(int price, int stock) {
-        return productService.create(new ProductForm("소금창고", "매출-" + UUID.randomUUID(), Category.TOP, "설명",
+        return productService.create(new ProductForm("소금창고", "매출-" + UUID.randomUUID(), SubCategory.TSHIRT, "설명",
                 price, 0, "#000000"), List.of(new NewOption("M", stock)));
     }
 }

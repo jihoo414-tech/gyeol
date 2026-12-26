@@ -90,6 +90,7 @@ function Summary({ report: { from, to, summary, returns } }: { report: SalesRepo
   const steps = [
     { label: "상품 금액", value: won(summary.productAmount) },
     { label: "쿠폰 할인", value: minus(summary.couponDiscount) },
+    { label: "적립금 사용", value: minus(summary.usedPoints) },
     { label: "결제 금액", value: won(summary.paid), total: true },
     { label: "반품 환불", value: minus(summary.refunded) },
     { label: "순매출", value: won(summary.netSales), total: true },
@@ -159,7 +160,7 @@ function TopProducts({ products }: { products: SalesReport["topProducts"] }) {
       ) : (
         <>
           <p className="mt-2 text-sm text-muted">
-            반품한 수량을 뺀 판매 수량 순서로 10개까지 보여 줍니다. 상품 금액은 쿠폰 할인을 빼기 전입니다.
+            반품한 수량을 뺀 판매 수량 순서로 10개까지 보여 줍니다. 상품 금액은 쿠폰 할인과 적립금을 빼기 전입니다.
           </p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full tabular-nums">

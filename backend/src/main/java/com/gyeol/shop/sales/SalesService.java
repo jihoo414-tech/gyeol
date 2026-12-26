@@ -32,17 +32,18 @@ public class SalesService {
 
     private final SalesRepository salesRepository;
 
-    /** productAmount - couponDiscount = paid, paid - refunded = netSales. 취소한 주문은 canceled 값에만 들어갑니다. */
-    public record Summary(long productAmount, long couponDiscount, long paid, long refunded, long netSales,
-                          long orderCount, long canceledCount, long canceledAmount) {
+    /** productAmount - couponDiscount - usedPoints = paid, paid - refunded = netSales. 취소한 주문은 canceled 값에만 들어갑니다. */
+    public record Summary(long productAmount, long couponDiscount, long usedPoints, long paid, long refunded,
+                          long netSales, long orderCount, long canceledCount, long canceledAmount) {
         static Summary of(List<OrderAmount> orders) {
             var byCanceled = orders.stream().collect(Collectors.partitioningBy(OrderAmount::canceled));
             var valid = byCanceled.get(false);
             var canceled = byCanceled.get(true);
             long discount = sum(valid, OrderAmount::couponDiscount);
+            long points = sum(valid, OrderAmount::usedPoints);
             long paid = sum(valid, OrderAmount::paid);
             long refunded = sum(valid, OrderAmount::refunded);
-            return new Summary(paid + discount, discount, paid, refunded, paid - refunded,
+            return new Summary(paid + discount + points, discount, points, paid, refunded, paid - refunded,
                     valid.size(), canceled.size(), sum(canceled, OrderAmount::paid));
         }
     }

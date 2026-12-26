@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
-import { won, type AdminProduct, type Page } from "@/lib/types";
+import { SUB_CATEGORIES, orderDate, won, type AdminProduct, type Page } from "@/lib/types";
 
 export function AdminProductList() {
   const [q, setQ] = useState("");
@@ -58,9 +58,16 @@ export function AdminProductList() {
                   className="h-20 w-16 shrink-0"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-muted">{product.brand}</span>
+                  <span className="block text-sm text-muted">
+                    {product.brand} · {SUB_CATEGORIES.find((s) => s.value === product.subCategory)?.label}
+                  </span>
                   {product.name}
                   <span className="block text-sm text-muted">{won(product.salePrice)}</span>
+                  {product.release && (
+                    <span className="block text-sm text-cobalt">
+                      한정 발매 {orderDate(product.release.opensAt)}, 1인 {product.release.limitPerMember}개
+                    </span>
+                  )}
                 </span>
                 <span className="shrink-0 text-right text-sm">
                   <span className={`block ${onSale ? "" : "text-alert"}`}>{onSale ? "판매 중" : "판매 중지"}</span>

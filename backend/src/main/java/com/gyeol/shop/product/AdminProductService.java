@@ -6,6 +6,7 @@ import com.gyeol.shop.image.ImageService;
 import com.gyeol.shop.order.OrderRepository;
 import com.gyeol.shop.product.ProductController.OptionResponse;
 import com.gyeol.shop.product.ProductController.ProductSummary;
+import com.gyeol.shop.restock.RestockAlertRepository;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -29,10 +30,11 @@ public class AdminProductService {
     private final ProductRepository productRepository;
     private final ProductOptionRepository optionRepository;
     private final BrandRepository brandRepository;
+    private final RestockAlertRepository restockAlertRepository;
     private final ImageService imageService;
     private final OrderRepository orderRepository;
 
-    public record ProductForm(String brand, String name, Category category, String description,
+    public record ProductForm(String brand, String name, SubCategory subCategory, String description,
                               int listPrice, int discountRate, String colorHex) {
     }
 
@@ -69,6 +71,11 @@ public class AdminProductService {
     }
 
     public Long create(ProductForm form, List<NewOption> options) {
+        return create(form, options, null);
+    }
+
+    /** 한정 발매가 아니면 release는 null입니다. */
+    public Long create(ProductForm form, List<NewOption> options, LimitedRelease release) {
         var sizes = new HashSet<String>();
         for (NewOption option : options) {
             if (!sizes.add(option.size().strip().toLowerCase(Locale.ROOT))) {
@@ -76,20 +83,31 @@ public class AdminProductService {
             }
         }
         Product product = Product.builder().brand(brand(form.brand())).name(form.name().strip())
-                .category(form.category()).description(form.description().strip())
+                .subCategory(form.subCategory()).description(form.description().strip())
                 .listPrice(form.listPrice()).discountRate(form.discountRate()).colorHex(form.colorHex())
                 .createdAt(Instant.now()).build();
+        product.setRelease(release);
         options.forEach(option -> product.addOption(option.size().strip(), option.stock()));
         return productRepository.save(product).getId();
     }
 
     public void edit(Long id, ProductForm form) {
-        find(id).edit(brand(form.brand()), form.name().strip(), form.category(), form.description().strip(),
+        find(id).edit(brand(form.brand()), form.name().strip(), form.subCategory(), form.description().strip(),
                 form.listPrice(), form.discountRate(), form.colorHex());
     }
 
+    /** 판매를 멈춘 동안 들어온 재고는 다시 판매할 때 알립니다. 그때 겹치는 재고 변경을 놓치지 않게 옵션을 잠급니다. */
     public void changeOnSale(Long id, boolean onSale) {
-        find(id).setOnSale(onSale);
+        Product product = find(id);
+        var optionIds = product.getOptions().stream().map(ProductOption::getId).toList();
+        optionRepository.findAllForUpdate(optionIds);
+        product.setOnSale(onSale);
+        restockAlertRepository.markRestocked(optionIds, Instant.now());
+    }
+
+    /** null을 넘기면 일반 상품으로 되돌립니다. */
+    public void changeRelease(Long id, LimitedRelease release) {
+        find(id).setRelease(release);
     }
 
     public void addOption(Long id, String size, int stock) {
@@ -113,6 +131,7 @@ public class AdminProductService {
         ProductOption option = optionRepository.findAllForUpdate(List.of(optionId)).stream().findFirst()
                 .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
         option.adjustStock(change);
+        restockAlertRepository.markRestocked(List.of(optionId), Instant.now());
         return option.getStock();
     }
 
