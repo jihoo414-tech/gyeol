@@ -2,6 +2,8 @@ package com.gyeol.shop.product;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
+import com.gyeol.shop.image.ImageService;
+import com.gyeol.shop.order.OrderRepository;
 import com.gyeol.shop.product.ProductController.OptionResponse;
 import com.gyeol.shop.product.ProductController.ProductSummary;
 import java.time.Instant;
@@ -14,6 +16,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @RequiredArgsConstructor
@@ -21,10 +24,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminProductService {
 
     private static final int PAGE_SIZE = 20;
+    private static final int MAX_IMAGES = 10;
 
     private final ProductRepository productRepository;
     private final ProductOptionRepository optionRepository;
     private final BrandRepository brandRepository;
+    private final ImageService imageService;
+    private final OrderRepository orderRepository;
 
     public record ProductForm(String brand, String name, Category category, String description,
                               int listPrice, int discountRate, String colorHex) {
@@ -41,7 +47,7 @@ public class AdminProductService {
     }
 
     public record AdminProductDetail(ProductSummary product, String description, boolean onSale,
-                                     List<OptionResponse> options) {
+                                     List<OptionResponse> options, List<String> imageIds) {
     }
 
     @Transactional(readOnly = true)
@@ -58,7 +64,8 @@ public class AdminProductService {
     public AdminProductDetail get(Long id) {
         Product p = find(id);
         return new AdminProductDetail(ProductSummary.from(p), p.getDescription(), p.isOnSale(),
-                p.getOptions().stream().map(OptionResponse::from).toList());
+                p.getOptions().stream().map(OptionResponse::from).toList(),
+                p.getImages().stream().map(ProductImage::getImageId).toList());
     }
 
     public Long create(ProductForm form, List<NewOption> options) {
@@ -107,6 +114,36 @@ public class AdminProductService {
                 .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
         option.adjustStock(change);
         return option.getStock();
+    }
+
+    public String addImage(Long id, MultipartFile file) {
+        Product product = find(id);
+        if (product.getImages().size() >= MAX_IMAGES) {
+            throw ApiException.conflict("사진은 상품마다 %d장까지 넣을 수 있습니다.".formatted(MAX_IMAGES));
+        }
+        String imageId = imageService.save(file);
+        product.addImage(imageId);
+        return imageId;
+    }
+
+    public void makeMainImage(Long id, String imageId) {
+        Product product = find(id);
+        product.makeMainImage(image(product, imageId));
+    }
+
+    public void removeImage(Long id, String imageId) {
+        Product product = find(id);
+        product.getImages().remove(image(product, imageId));
+        productRepository.flush();
+        // 이미 주문한 고객의 주문 내역에는 사진이 계속 보여야 합니다.
+        if (!orderRepository.existsByItemsImageId(imageId)) {
+            imageService.delete(imageId);
+        }
+    }
+
+    private static ProductImage image(Product product, String imageId) {
+        return product.getImages().stream().filter(i -> i.getImageId().equals(imageId)).findFirst()
+                .orElseThrow(() -> ApiException.notFound("사진을 찾을 수 없습니다."));
     }
 
     private Product find(Long id) {

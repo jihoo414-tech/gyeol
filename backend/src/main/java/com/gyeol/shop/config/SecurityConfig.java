@@ -22,7 +22,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository) {
         return http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/rankings", "/api/coupons").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/brands/**", "/api/rankings",
+                                "/api/coupons", "/api/images/**").permitAll()
                         .requestMatchers("/api/auth/**", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
