@@ -36,6 +36,10 @@ public class OrderItem {
     @Column(nullable = false, length = 7)
     private String colorHex;
 
+    /** 주문할 때의 대표 사진. 없었으면 null입니다. */
+    @Column(columnDefinition = "char(36)")
+    private String imageId;
+
     @Column(name = "size_name", nullable = false, length = 20)
     private String size;
 
@@ -53,6 +57,7 @@ public class OrderItem {
         this.productName = product.getName();
         this.category = product.getCategory();
         this.colorHex = product.getColorHex();
+        this.imageId = product.getMainImageId();
         this.size = option.getSize();
         this.unitPrice = product.getSalePrice();
         this.quantity = quantity;

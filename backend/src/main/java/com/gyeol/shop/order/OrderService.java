@@ -37,7 +37,7 @@ public class OrderService {
     private final MemberCouponRepository memberCouponRepository;
 
     public record OrderLine(Long productId, String brand, String name, Category category, String colorHex,
-                            String size, int unitPrice, int quantity) {
+                            String imageId, String size, int unitPrice, int quantity) {
     }
 
     public record OrderResponse(Long id, OrderStatus status, String receiverName, String phone, String address,
@@ -46,7 +46,7 @@ public class OrderService {
             return new OrderResponse(o.getId(), o.getStatus(), o.getReceiverName(), o.getPhone(), o.getAddress(),
                     o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getOrderedAt(), o.getItems().stream()
                     .map(i -> new OrderLine(i.getProductId(), i.getBrandName(), i.getProductName(), i.getCategory(),
-                            i.getColorHex(), i.getSize(), i.getUnitPrice(), i.getQuantity()))
+                            i.getColorHex(), i.getImageId(), i.getSize(), i.getUnitPrice(), i.getQuantity()))
                     .toList());
         }
     }

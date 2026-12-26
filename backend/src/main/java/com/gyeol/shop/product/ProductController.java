@@ -7,6 +7,7 @@ import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -17,10 +18,12 @@ public class ProductController {
     private final ProductRepository productRepository;
 
     public record ProductSummary(Long id, String brand, String name, Category category,
-                                 int listPrice, int discountRate, int salePrice, String colorHex) {
+                                 int listPrice, int discountRate, int salePrice, String colorHex,
+                                 String imageId) {
         public static ProductSummary from(Product p) {
             return new ProductSummary(p.getId(), p.getBrand().getName(), p.getName(), p.getCategory(),
-                    p.getListPrice(), p.getDiscountRate(), p.getSalePrice(), p.getColorHex());
+                    p.getListPrice(), p.getDiscountRate(), p.getSalePrice(), p.getColorHex(),
+                    p.getMainImageId());
         }
     }
 
@@ -30,10 +33,12 @@ public class ProductController {
         }
     }
 
-    public record ProductDetail(ProductSummary product, String description, List<OptionResponse> options) {
+    public record ProductDetail(ProductSummary product, String description, List<OptionResponse> options,
+                                List<String> imageIds) {
     }
 
     @GetMapping
+    @Transactional(readOnly = true)
     public PageResponse<ProductSummary> list(@RequestParam(required = false) Category category,
                                              @RequestParam(defaultValue = "") String q,
                                              @RequestParam(defaultValue = "POPULAR") ProductSort sort,
@@ -47,11 +52,13 @@ public class ProductController {
     }
 
     @GetMapping("/{id}")
+    @Transactional(readOnly = true)
     public ProductDetail detail(@PathVariable Long id) {
         Product product = productRepository.findWithDetailsById(id).filter(Product::isOnSale)
                 .orElseThrow(() -> ApiException.notFound("상품을 찾을 수 없습니다."));
         return new ProductDetail(ProductSummary.from(product), product.getDescription(),
-                product.getOptions().stream().map(OptionResponse::from).toList());
+                product.getOptions().stream().map(OptionResponse::from).toList(),
+                product.getImages().stream().map(ProductImage::getImageId).toList());
     }
 
     /** 검색어에 들어간 %, _ 를 일반 문자로 취급합니다. */
