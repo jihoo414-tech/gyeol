@@ -6,11 +6,13 @@ import { api } from "@/lib/client-api";
 import { ResultText } from "../../result-text";
 import { useAction } from "../../use-action";
 import { ProductFields, readProduct } from "../product-fields";
+import { ReleaseFields, readRelease } from "../release-fields";
 
 export function NewProductForm() {
   const router = useRouter();
   const { busy, result, run } = useAction();
   const [rows, setRows] = useState([0]);
+  const [limited, setLimited] = useState(false);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -19,9 +21,14 @@ export function NewProductForm() {
     const stocks = data.getAll("stock");
     const options = data.getAll("size").map((size, i) => ({ size, stock: Number(stocks[i]) }));
     void run(async () => {
-      const { id } = await api<{ id: number }>("/api/admin/products", "POST", { product: readProduct(data), options });
+      const { id } = await api<{ id: number }>("/api/admin/products", "POST", {
+        product: readProduct(data),
+        options,
+        release: limited ? readRelease(data) : null,
+      });
       form.reset();
       setRows([0]);
+      setLimited(false);
       router.push(`/admin/products/${id}`);
     });
   }
@@ -61,6 +68,19 @@ export function NewProductForm() {
         >
           사이즈 추가
         </button>
+      </fieldset>
+      <fieldset>
+        <legend className="font-semibold">판매 방식</legend>
+        <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3">
+          <input
+            type="checkbox"
+            checked={limited}
+            onChange={(event) => setLimited(event.target.checked)}
+            className="size-5 accent-cobalt"
+          />
+          한정 발매로 등록
+        </label>
+        {limited && <ReleaseFields />}
       </fieldset>
       <div>
         <p className="mb-4 text-sm text-muted">사진은 등록한 다음 화면에서 올릴 수 있습니다.</p>

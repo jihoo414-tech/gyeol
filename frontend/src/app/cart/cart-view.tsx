@@ -8,7 +8,15 @@ import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { useSession } from "@/components/session";
 import { api, errorMessage } from "@/lib/client-api";
-import { couponDiscount, won, type Address, type CartLine, type MyCoupon, type Points } from "@/lib/types";
+import {
+  couponDiscount,
+  orderDate,
+  won,
+  type Address,
+  type CartLine,
+  type MyCoupon,
+  type Points,
+} from "@/lib/types";
 
 const addressOption =
   "flex cursor-pointer items-start gap-3 border border-line bg-white p-3 has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-cobalt";
@@ -144,7 +152,7 @@ export function CartView() {
                     type="button"
                     aria-label={`${line.name} 수량 늘리기`}
                     className="size-10 cursor-pointer disabled:cursor-not-allowed disabled:text-line"
-                    disabled={busy || line.quantity >= Math.min(line.stock, 99)}
+                    disabled={busy || line.quantity >= Math.min(line.stock, line.release?.limitPerMember ?? 99)}
                     onClick={() =>
                       change(() => api(`/api/cart/${line.id}`, "PATCH", { quantity: line.quantity + 1 }))
                     }
@@ -163,6 +171,12 @@ export function CartView() {
                 </button>
                 <p className="ml-auto font-semibold">{won(line.unitPrice * line.quantity)}</p>
               </div>
+              {line.release && (
+                <p className="mt-2 text-sm text-cobalt">
+                  {!line.release.opened && `${orderDate(line.release.opensAt)} 발매, `}한 사람당{" "}
+                  {line.release.limitPerMember}개까지
+                </p>
+              )}
               {line.quantity > line.stock && (
                 <p className="mt-2 text-sm text-alert">
                   {line.stock === 0 ? "품절된 상품입니다." : `재고가 ${line.stock}개만 남았습니다.`}
