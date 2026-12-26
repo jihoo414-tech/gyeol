@@ -26,6 +26,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/snaps/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/brands/**", "/api/rankings",
                                 "/api/coupons", "/api/images/**", "/api/snaps/**").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/api/images/**").permitAll()
                         .requestMatchers("/api/auth/**", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

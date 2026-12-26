@@ -54,9 +54,11 @@ class ProductImageTests {
 
         mvc.perform(get("/api/images/" + first)).andExpect(status().isOk())
                 .andExpect(content().contentType("image/png")).andExpect(content().bytes(PNG))
-                .andExpect(header().string("Cache-Control", containsString("immutable")))
+                .andExpect(header().string("Cache-Control", containsString("max-age=3600")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
         mvc.perform(get("/api/images/" + UUID.randomUUID())).andExpect(status().isNotFound());
+        mvc.perform(head("/api/images/" + first)).andExpect(status().isOk());
+        mvc.perform(head("/api/images/" + UUID.randomUUID())).andExpect(status().isNotFound());
         mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.product.imageId").value(first))
                 .andExpect(jsonPath("$.imageIds[1]").value(second));
         mvc.perform(get("/api/products").param("q", name)).andExpect(jsonPath("$.items[0].imageId").value(first));
