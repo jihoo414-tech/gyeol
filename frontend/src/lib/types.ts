@@ -17,6 +17,7 @@ export const SORTS = [
 
 export type Product = {
   id: number;
+  brandId: number;
   brand: string;
   name: string;
   category: Category;
@@ -33,6 +34,18 @@ export type ProductDetail = {
   description: string;
   options: ProductOption[];
 };
+
+/** 필터에서 고를 수 있는 항목. 상품이 없으면 가격은 null입니다. */
+export type FilterOptions = {
+  brands: { id: number; name: string }[];
+  sizes: string[];
+  minPrice: number | null;
+  maxPrice: number | null;
+};
+
+export type BrandSummary = { id: number; name: string; productCount: number };
+
+export type BrandDetail = { id: number; name: string; categories: Category[] };
 
 export type Page<T> = { items: T[]; page: number; totalPages: number; totalItems: number };
 
