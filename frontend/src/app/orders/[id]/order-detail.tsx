@@ -6,6 +6,7 @@ import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { api, errorMessage } from "@/lib/client-api";
 import { ORDER_STATUS, orderDate, SHIPPING_STEPS, won, type Order, type OrderStatus } from "@/lib/types";
+import { ItemReturns } from "./item-returns";
 
 const TITLES: Record<OrderStatus, string> = {
   PAID: "주문이 완료됐습니다",
@@ -57,9 +58,12 @@ export function OrderDetail({ id }: { id: string }) {
           ))}
         </ol>
       )}
+      {order.returnableUntil && order.items.some((item) => item.returnableQuantity > 0) && (
+        <p className="mt-6 text-sm text-muted">{orderDate(order.returnableUntil)}까지 반품을 신청할 수 있습니다.</p>
+      )}
       <ul className="mt-8 border-t border-ink">
-        {order.items.map((item, index) => (
-          <li key={index} className="flex gap-4 border-b border-line py-5">
+        {order.items.map((item) => (
+          <li key={item.id} className="flex gap-4 border-b border-line py-5">
             <GarmentTile
               category={item.category}
               color={item.colorHex}
@@ -81,6 +85,7 @@ export function OrderDetail({ id }: { id: string }) {
                   리뷰 쓰기
                 </Link>
               )}
+              <ItemReturns orderId={order.id} item={item} discounted={order.discountPrice > 0} reload={load} />
             </div>
             <p className="font-semibold">{won(item.unitPrice * item.quantity)}</p>
           </li>

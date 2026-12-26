@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { LoadState, useMemberData } from "@/components/member-data";
-import { ORDER_STATUS, orderDate, won, type Order } from "@/lib/types";
+import { ORDER_STATUS, orderDate, RETURN_STATUS, won, type Order } from "@/lib/types";
+
+/** 처리 중인 반품을 먼저 보여 주고, 거절된 반품은 주문 상세에서만 보여 줍니다. */
+function returnLabel(order: Order) {
+  const statuses = order.items.flatMap((item) => item.returns.map((info) => info.status));
+  const status = (["REQUESTED", "COMPLETED"] as const).find((value) => statuses.includes(value));
+  return status ? `, ${RETURN_STATUS[status]}` : "";
+}
 
 export function OrderList() {
   const { data: orders, error } = useMemberData<Order[]>("/api/orders");
@@ -27,6 +34,7 @@ export function OrderList() {
                 {" "}
                 <span className={order.status === "CANCELED" ? "text-alert" : "text-ink"}>
                   {ORDER_STATUS[order.status]}
+                  {returnLabel(order)}
                 </span>
               </span>
               {order.items[0].name}
