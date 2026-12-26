@@ -1,12 +1,24 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { api } from "@/lib/client-api";
 import type { CartLine, Member, Product } from "@/lib/types";
 
 type Session = {
   /** undefined는 아직 확인 중, null은 비로그인 */
   member: Member | null | undefined;
+  /** 로그인한 회원이 로그아웃하거나 다른 회원으로 바뀔 때마다 늘어납니다. */
+  memberChanges: number;
   cartCount: number;
   wishedIds: ReadonlySet<number>;
   /** 아직 읽지 않은 재입고 알림 수 */
@@ -22,6 +34,8 @@ const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [member, setMember] = useState<Member | null>();
+  const [memberChanges, setMemberChanges] = useState(0);
+  const lastMemberId = useRef<number | undefined>(undefined);
   const [cartCount, setCartCount] = useState(0);
   const [wishedIds, setWishedIds] = useState(NONE);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
@@ -32,6 +46,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const [cart, wishes] = current
         ? await Promise.all([api<CartLine[]>("/api/cart"), api<Product[]>("/api/wishes")])
         : [[], []];
+      if (lastMemberId.current !== undefined && lastMemberId.current !== current?.id) {
+        setMemberChanges((count) => count + 1);
+      }
+      lastMemberId.current = current?.id;
       setMember(current);
       setCartCount(cart.length);
       setWishedIds(new Set(wishes.map((product) => product.id)));
@@ -68,10 +86,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo(
-    () => ({ member, cartCount, wishedIds, unreadAlerts, setWished, refresh, refreshAlerts }),
-    [member, cartCount, wishedIds, unreadAlerts, setWished, refresh, refreshAlerts],
+    () => ({ member, memberChanges, cartCount, wishedIds, unreadAlerts, setWished, refresh, refreshAlerts }),
+    [member, memberChanges, cartCount, wishedIds, unreadAlerts, setWished, refresh, refreshAlerts],
   );
   return <SessionContext value={value}>{children}</SessionContext>;
+}
+
+/**
+ * Next.js는 지나온 화면을 숨긴 채 남겨 두었다가 다시 열 때 보여 줍니다.
+ * 회원이 바뀌면 화면을 모두 새로 만들어, 앞사람의 주문이나 배송지가 다음 사람에게 보이지 않게 합니다.
+ */
+export function MemberScope({ children }: { children: ReactNode }) {
+  return <Fragment key={useSession().memberChanges}>{children}</Fragment>;
 }
 
 export function useSession() {

@@ -104,6 +104,9 @@ export function CartView() {
         usedPoints,
         expectedPrice: payment,
       });
+      // 장바구니로 돌아와도 이 화면이 그대로 남아 있으므로, 다음 주문에 이번 쿠폰과 적립금을 쓰지 않게 비웁니다.
+      setCouponId("");
+      setPointInput("");
       router.push(`/orders/${created.id}`);
     });
   }

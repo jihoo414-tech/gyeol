@@ -3,7 +3,7 @@ import { Hahmlet, IBM_Plex_Sans_KR } from "next/font/google";
 import { Suspense } from "react";
 import { AlertWatcher } from "@/components/alert-watcher";
 import { Header } from "@/components/header";
-import { SessionProvider } from "@/components/session";
+import { MemberScope, SessionProvider } from "@/components/session";
 import "./globals.css";
 
 const title = Hahmlet({ variable: "--font-title", weight: ["500", "700"], preload: false });
@@ -23,7 +23,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense>
             <AlertWatcher />
           </Suspense>
-          <main className="flex-1">{children}</main>
+          <main className="flex-1">
+            <MemberScope>{children}</MemberScope>
+          </main>
         </SessionProvider>
         <footer className="mt-20 border-t border-line">
           <p className="mx-auto max-w-6xl px-4 py-8 text-sm text-muted">

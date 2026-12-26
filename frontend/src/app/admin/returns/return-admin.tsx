@@ -119,7 +119,7 @@ export function ReturnAdmin() {
                   </p>
                   {info.rejectReason && <p className="text-sm text-alert">거절 사유: {info.rejectReason}</p>}
                 </div>
-                <div className="text-right">
+                <div className="sm:text-right">
                   <p className={info.status === "REJECTED" ? "text-alert" : "font-semibold"}>
                     {returnStatus(info)}
                   </p>

@@ -21,7 +21,7 @@ function SizeField({ item }: { item: OrderItem }) {
   if (error) {
     return (
       <p role="alert" className="text-sm text-alert">
-        바꿀 사이즈를 불러오지 못했습니다. {error}
+        바꿀 사이즈를 불러오지 못했습니다. 판매가 끝난 상품이면 교환 대신 반품을 신청해 주세요.
       </p>
     );
   }
