@@ -53,7 +53,8 @@ public class ProductOption {
         stock += change;
     }
 
-    public void increaseStock(int quantity) {
+    /** 재입고 알림도 보내야 하므로 다른 패키지에서는 StockService.restore를 씁니다. */
+    void increaseStock(int quantity) {
         stock += quantity;
     }
 }
