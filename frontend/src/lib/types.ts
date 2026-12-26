@@ -24,6 +24,9 @@ export type Product = {
   discountRate: number;
   salePrice: number;
   colorHex: string;
+  /** 리뷰가 없으면 null */
+  averageRating: number | null;
+  reviewCount: number;
 };
 
 export type ProductOption = { id: number; size: string; stock: number };
@@ -50,6 +53,8 @@ export type CartLine = {
   quantity: number;
   stock: number;
 };
+
+export type Address = { id: number; receiverName: string; phone: string; address: string; isDefault: boolean };
 
 export const ORDER_STATUS = {
   PAID: "결제 완료",
@@ -121,6 +126,14 @@ export type Order = {
 };
 
 export type Review = { id: number; rating: number; content: string; author: string; createdAt: string };
+
+export const REVIEW_SORTS = [
+  { value: "NEWEST", label: "최신순" },
+  { value: "RATING_DESC", label: "별점 높은 순" },
+  { value: "RATING_ASC", label: "별점 낮은 순" },
+] as const;
+
+export type ReviewSort = (typeof REVIEW_SORTS)[number]["value"];
 
 export type ProductReviews = { averageRating: number | null; reviews: Page<Review> };
 
