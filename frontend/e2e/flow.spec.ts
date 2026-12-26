@@ -99,7 +99,7 @@ test("로그아웃하고 다른 회원이 로그인하면 앞사람의 주문이
   });
   await header(page, "주문 내역").click();
   await expect(page.getByRole("heading", { name: "주문 내역" })).toBeVisible();
-  await expect(main.getByText("불러오는 중입니다")).toBeVisible();
+  await expect(main.getByText("불러오는 중입니다", { exact: true })).toBeVisible();
   // Next.js가 숨겨 둔 이전 화면은 빼고 봅니다.
   await expect(main.getByRole("link", { name: TOTE }).filter({ visible: true })).toHaveCount(0);
   release();
@@ -128,4 +128,19 @@ test("휴대전화에서 로그인해도 머리말이 세 줄을 넘지 않는�
   expect((await page.getByRole("banner").boundingBox())?.height).toBeLessThan(170);
   await header(page, "찜").click();
   await expect(page.getByRole("heading", { level: 1, name: "찜한 상품" })).toBeVisible();
+});
+
+test("로그인 뒤 돌아갈 주소로 다른 사이트를 넣어도 우리 사이트에 남는다", async ({ page }) => {
+  await signUp(page);
+  const email = await page.evaluate(async () => (await (await fetch("/api/auth/me")).json()).email as string);
+  for (const next of ["//evil.test/x", "/.//evil.test/x", "/a/..//evil.test/x", "/.\\\\evil.test/x"]) {
+    await page.getByRole("button", { name: "로그아웃" }).click();
+    await expect(page.getByRole("banner").getByRole("link", { name: "로그인" })).toBeVisible();
+    await page.goto(`/login?next=${encodeURIComponent(next)}`);
+    await page.getByLabel("이메일").fill(email);
+    await page.getByLabel("비밀번호").fill("test-pass-1");
+    await page.getByRole("main").getByRole("button", { name: "로그인" }).click();
+    await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+    await expect(page).toHaveURL("/");
+  }
 });

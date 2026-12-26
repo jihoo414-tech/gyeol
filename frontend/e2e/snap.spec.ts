@@ -70,6 +70,8 @@ test("상품을 연결해 스냅을 올리고 사진 속 상품으로 간다", a
   await expect(page.getByRole("heading", { level: 1, name: "스냅", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "스냅 올리기" }).filter({ visible: true }).click();
   await expect(page.getByText("사진 속 상품 (0/10)").filter({ visible: true })).toBeVisible();
+  await expect(page.getByLabel("연결할 상품 찾기").filter({ visible: true })).toHaveValue("");
+  await expect(page.getByRole("list", { name: "찾은 상품" }).filter({ visible: true })).toHaveCount(0);
 });
 
 test("좋아요를 누르고 취소하고, 올린 사람이 지운다", async ({ page }) => {
