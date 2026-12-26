@@ -1,5 +1,6 @@
 package com.gyeol.shop.product;
 
+import com.gyeol.shop.common.ApiException;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -97,6 +98,10 @@ public class Product {
 
     void edit(Brand brand, String name, SubCategory subCategory, String description,
               int listPrice, int discountRate, String colorHex) {
+        int salePrice = Math.toIntExact((long) listPrice * (100 - discountRate) / 100 / 10 * 10);
+        if (salePrice == 0) {
+            throw ApiException.badRequest("할인한 판매가가 10원 이상이어야 합니다. 정가나 할인율을 바꿔 주세요.");
+        }
         this.brand = brand;
         this.name = name;
         this.category = subCategory.getCategory();
@@ -104,7 +109,7 @@ public class Product {
         this.description = description;
         this.listPrice = listPrice;
         this.discountRate = discountRate;
-        this.salePrice = Math.toIntExact((long) listPrice * (100 - discountRate) / 100 / 10 * 10);
+        this.salePrice = salePrice;
         this.colorHex = colorHex;
     }
 

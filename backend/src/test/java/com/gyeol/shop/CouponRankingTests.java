@@ -167,6 +167,8 @@ class CouponRankingTests {
 
     @Test
     void 팔린_상품_뒤를_누적_판매량_순서로_겹치지_않게_채운다() {
+        // 같은 DB를 쓰는 다른 테스트의 주문이 20칸을 다 채우지 않게 기간 밖으로 옮깁니다.
+        jdbc.update("update orders set ordered_at = date_sub(ordered_at, interval 2 day)");
         LoginMember member = member();
         Product sold = product();
         order(member, addToCart(member, sold), null);
