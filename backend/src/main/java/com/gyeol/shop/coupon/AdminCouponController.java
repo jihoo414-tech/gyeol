@@ -2,6 +2,7 @@ package com.gyeol.shop.coupon;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.coupon.CouponService.CouponInfo;
+import com.gyeol.shop.grade.MemberGrade;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
@@ -37,7 +38,8 @@ public class AdminCouponController {
             @Min(value = 1, message = "수량은 1장 이상이어야 합니다.")
             @Max(value = 1_000_000, message = "수량은 100만 장까지 가능합니다.") int totalQuantity,
             @NotNull(message = "만료 시각을 입력해 주세요.")
-            @Future(message = "만료 시각은 지금보다 뒤여야 합니다.") Instant expiresAt) {
+            @Future(message = "만료 시각은 지금보다 뒤여야 합니다.") Instant expiresAt,
+            /* 비우면 모든 회원이 받습니다. */ MemberGrade minGrade) {
     }
 
     public record CouponCreated(Long id) {
@@ -62,7 +64,8 @@ public class AdminCouponController {
                 .discountType(request.discountType()).discountValue(request.discountValue())
                 .minOrderPrice(request.minOrderPrice())
                 .maxDiscountPrice(percent ? request.maxDiscountPrice() : null)
-                .totalQuantity(request.totalQuantity()).expiresAt(request.expiresAt()).build()).getId());
+                .totalQuantity(request.totalQuantity()).expiresAt(request.expiresAt())
+                .minGrade(request.minGrade()).build()).getId());
     }
 
     /** 더 나눠 주지 않습니다. 이미 받은 쿠폰은 만료될 때까지 쓸 수 있습니다. */

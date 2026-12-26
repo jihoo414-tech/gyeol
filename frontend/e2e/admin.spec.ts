@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { addToCart, placeOrder, signUp } from "./helpers";
+import { addToCart, openProduct, placeOrder, signUp } from "./helpers";
 
 /** 임시 DB로 켠 서버(bootTestRun)에만 있는 계정입니다. */
 async function signInAsAdmin(page: Page, next: string) {
@@ -149,4 +149,45 @@ test("배송이 끝난 상품을 반품하면 거절 사유와 완료 상태가 
   await expect(history.last()).toContainText("환불 금액");
   await page.getByRole("link", { name: "주문 내역 보기" }).click();
   await expect(page.getByRole("main").getByRole("link", { name: /배송 완료, 반품 완료/ })).toBeVisible();
+});
+
+test("구매 금액이 쌓이면 등급이 올라 등급 쿠폰을 받는다", async ({ page, browser }) => {
+  const coupon = `실버 쿠폰 ${randomUUID().slice(0, 8)}`;
+  const admin = await browser.newPage();
+  await signInAsAdmin(admin, "/admin/coupons");
+  await admin.getByLabel("쿠폰 이름").fill(coupon);
+  await admin.getByLabel("할인 금액(원)").fill("1000");
+  await admin.getByLabel("수량(장)").fill("10");
+  await admin.getByLabel("받을 수 있는 회원").selectOption({ label: "실버 등급부터" });
+  await admin.getByLabel("만료 시각(한국 시간)").fill("2099-12-31T23:59");
+  await admin.getByRole("button", { name: "발행하기" }).click();
+  await expect(admin.getByRole("listitem").filter({ hasText: coupon })).toContainText("실버 등급부터 받을 수 있음");
+
+  await signUp(page, "/grade");
+  const mine = page.getByRole("region", { name: "내 등급" });
+  await expect(mine).toContainText("브론즈");
+  await expect(mine).toContainText("200,000원 더 구매하면 실버 등급이 됩니다.");
+  await page.getByRole("link", { name: "등급 쿠폰 보러 가기" }).click();
+  await expect(page.getByRole("button", { name: `${coupon} 등급 부족` })).toBeDisabled();
+
+  await openProduct(page, "소프트 울 하프 코트");
+  await page.getByRole("radio", { name: /^S/ }).check({ force: true });
+  await page.getByRole("button", { name: "장바구니 담기" }).click();
+  await page.getByRole("link", { name: "장바구니 보기" }).click();
+  await placeOrder(page);
+  const orderId = page.url().split("/").pop();
+  await admin.goto("/admin/orders");
+  const row = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
+  for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
+    await row.getByRole("button", { name: step }).click();
+  }
+  await expect(row).toContainText("배송 완료");
+  await admin.close();
+
+  await page.goto("/grade");
+  await expect(mine).toContainText("실버");
+  await expect(mine).toContainText("260,100원");
+  await page.goto("/coupons");
+  await page.getByRole("button", { name: `${coupon} 받기` }).click();
+  await expect(page.getByRole("button", { name: `${coupon} 받음` })).toBeVisible();
 });

@@ -1,6 +1,7 @@
 package com.gyeol.shop.coupon;
 
 import com.gyeol.shop.common.ApiException;
+import com.gyeol.shop.grade.MemberGrade;
 import jakarta.persistence.*;
 import java.time.Instant;
 import lombok.*;
@@ -41,9 +42,14 @@ public class Coupon {
     @Column(nullable = false)
     private Instant expiresAt;
 
+    /** 이 등급 이상만 받을 수 있습니다. 브론즈면 모든 회원이 받습니다. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MemberGrade minGrade;
+
     @Builder
     private Coupon(String name, DiscountType discountType, int discountValue, int minOrderPrice,
-                   Integer maxDiscountPrice, int totalQuantity, Instant expiresAt) {
+                   Integer maxDiscountPrice, int totalQuantity, Instant expiresAt, MemberGrade minGrade) {
         this.name = name;
         this.discountType = discountType;
         this.discountValue = discountValue;
@@ -51,6 +57,7 @@ public class Coupon {
         this.maxDiscountPrice = maxDiscountPrice;
         this.totalQuantity = totalQuantity;
         this.expiresAt = expiresAt;
+        this.minGrade = minGrade == null ? MemberGrade.BRONZE : minGrade;
     }
 
     public boolean isExpired() {

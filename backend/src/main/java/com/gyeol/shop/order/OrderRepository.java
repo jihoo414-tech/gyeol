@@ -1,6 +1,7 @@
 package com.gyeol.shop.order;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -29,4 +30,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Query("select o from Order o where :status is null or o.status = :status")
     Page<Order> findAllByStatus(OrderStatus status, Pageable pageable);
+
+    /** since 뒤에 배송이 끝난 주문의 결제 금액 합계 */
+    @Query("""
+            select coalesce(sum(o.totalPrice), 0) from Order o
+            where o.member.id = :memberId and o.status = DELIVERED and o.deliveredAt >= :since""")
+    long sumDeliveredPrice(Long memberId, Instant since);
 }

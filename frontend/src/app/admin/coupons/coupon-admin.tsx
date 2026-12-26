@@ -27,6 +27,7 @@ export function CouponAdmin() {
         minOrderPrice: Number(data.get("minOrderPrice")),
         maxDiscountPrice: max ? Number(max) : null,
         totalQuantity: Number(data.get("totalQuantity")),
+        minGrade: data.get("minGrade"),
         // 화면의 다른 날짜와 같이 한국 시간으로 받습니다.
         expiresAt: new Date(`${data.get("expiresAt")}:00+09:00`).toISOString(),
       });
@@ -90,6 +91,15 @@ export function CouponAdmin() {
           <label className="block">
             수량(장)
             <input name="totalQuantity" type="number" required min={1} max={1000000} className="field" />
+          </label>
+          <label className="block">
+            받을 수 있는 회원
+            <select name="minGrade" className="field">
+              <option value="BRONZE">모든 회원</option>
+              <option value="SILVER">실버 등급부터</option>
+              <option value="GOLD">골드 등급부터</option>
+              <option value="PLATINUM">플래티넘 등급만</option>
+            </select>
           </label>
           <label className="block">
             만료 시각(한국 시간)
