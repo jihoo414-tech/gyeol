@@ -20,7 +20,7 @@
 |---|---|
 | 프론트엔드 | Next.js 16, TypeScript, Tailwind CSS 4 |
 | 백엔드 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA, Lombok |
-| DB | MySQL 9.7 |
+| DB | MySQL 9.7, Flyway |
 | 테스트 | JUnit, Testcontainers, Playwright |
 
 ## 실행
@@ -50,6 +50,8 @@ $env:DB_PASSWORD = '<직접 정한 비밀번호>'
 ```
 
 `DB_URL`과 `DB_USERNAME`도 환경 변수로 바꿀 수 있습니다. 상품이 없으면 처음 실행할 때 샘플 상품이 들어갑니다.
+
+테이블은 백엔드를 켤 때 Flyway가 만듭니다. 스키마를 바꾸려면 `backend/src/main/resources/db/migration`에 `V3__설명.sql`처럼 다음 번호의 파일을 추가합니다. 이미 적용된 파일은 고치지 않습니다.
 
 ### 2. 프론트엔드
 
