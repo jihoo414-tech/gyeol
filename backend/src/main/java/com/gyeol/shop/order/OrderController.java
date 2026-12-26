@@ -42,6 +42,12 @@ public class OrderController {
                 request.receiverName(), request.phone(), request.address(), request.memberCouponId()));
     }
 
+    @PostMapping("/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(@AuthenticationPrincipal LoginMember member, @PathVariable Long id) {
+        orderService.cancel(member.getId(), id);
+    }
+
     @GetMapping
     public List<OrderService.OrderResponse> list(@AuthenticationPrincipal LoginMember member) {
         return orderService.list(member.getId());

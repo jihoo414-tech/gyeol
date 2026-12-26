@@ -13,9 +13,11 @@ import com.gyeol.shop.coupon.*;
 import com.gyeol.shop.member.LoginMember;
 import com.gyeol.shop.member.MemberService;
 import com.gyeol.shop.order.OrderService;
+import com.gyeol.shop.order.OrderStatus;
 import com.gyeol.shop.product.*;
 import com.gyeol.shop.ranking.RankingController;
 import com.gyeol.shop.ranking.RankingPeriod;
+import com.gyeol.shop.review.ReviewService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,6 +45,7 @@ class CouponRankingTests {
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
     @Autowired CouponService couponService;
+    @Autowired ReviewService reviewService;
     @Autowired RankingController rankingController;
     @Autowired CouponRepository couponRepository;
     @Autowired BrandRepository brandRepository;
@@ -121,8 +124,7 @@ class CouponRankingTests {
         }
         assertThatThrownBy(() -> couponService.issue(other.getId(), expiredCoupon)).isInstanceOf(ApiException.class);
 
-        assertThat(optionRepository.findById(product.getOptions().getFirst().getId()).orElseThrow().getStock())
-                .isEqualTo(50);
+        assertThat(stock(product)).isEqualTo(50);
         assertThat(cartService.list(member.getId())).hasSize(1);
         assertThat(couponService.mine(member.getId())).noneMatch(CouponService.MyCoupon::used);
     }
@@ -160,6 +162,60 @@ class CouponRankingTests {
                 .andExpect(jsonPath("$[0].product.name").value("데일리 캔버스 토트"))
                 .andExpect(jsonPath("$[0].sold").value(0));
         mvc.perform(get("/api/rankings").param("period", "NOPE")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 주문을_취소하면_재고와_쿠폰과_판매량이_돌아온다() throws Exception {
+        LoginMember member = member();
+        Product product = product();
+        Long coupon = couponService.issue(member.getId(), coupon(DiscountType.FIXED, 1000, 0, null, 1));
+        Long orderId = order(member, addToCart(member, product), coupon);
+        assertThat(stock(product)).isEqualTo(49);
+
+        mvc.perform(post("/api/orders/" + orderId + "/cancel").with(user(member())).with(csrf()))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/orders/" + orderId + "/cancel").with(user(member)).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/orders/" + orderId + "/cancel").with(user(member)).with(csrf()))
+                .andExpect(status().isConflict());
+
+        assertThat(stock(product)).isEqualTo(50);
+        assertThat(productRepository.findById(product.getId()).orElseThrow().getSalesCount()).isZero();
+        assertThat(rankingController.ranking(RankingPeriod.DAILY, Category.TOP))
+                .noneMatch(r -> r.product().id().equals(product.getId()) && r.sold() > 0);
+        assertThat(orderService.get(member.getId(), orderId))
+                .matches(o -> o.status() == OrderStatus.CANCELED && o.totalPrice() == 8990);
+        // 돌려받은 쿠폰은 다시 쓸 수 있습니다.
+        assertThat(couponService.mine(member.getId())).noneMatch(CouponService.MyCoupon::used);
+        order(member, addToCart(member, product), coupon);
+    }
+
+    @Test
+    void 동시에_취소해도_재고는_한_번만_돌아온다() throws Exception {
+        LoginMember member = member();
+        Product product = product();
+        Long orderId = order(member, addToCart(member, product), null);
+        Callable<?> cancel = () -> {
+            orderService.cancel(member.getId(), orderId);
+            return null;
+        };
+        assertThat(successes(List.of(cancel, cancel, cancel))).isEqualTo(1);
+        assertThat(stock(product)).isEqualTo(50);
+    }
+
+    @Test
+    void 취소한_주문으로는_리뷰를_쓸_수_없다() {
+        LoginMember member = member();
+        Product product = product();
+        Long orderId = order(member, addToCart(member, product), null);
+        assertThat(reviewService.mine(member.getId(), product.getId()).purchased()).isTrue();
+        orderService.cancel(member.getId(), orderId);
+        assertThatThrownBy(() -> reviewService.write(member.getId(), product.getId(), 5, "좋아요"))
+                .isInstanceOf(ApiException.class);
+    }
+
+    private int stock(Product product) {
+        return optionRepository.findById(product.getOptions().getFirst().getId()).orElseThrow().getStock();
     }
 
     private Long top(RankingPeriod period, Category category) {

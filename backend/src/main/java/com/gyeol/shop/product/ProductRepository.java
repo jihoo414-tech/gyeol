@@ -21,7 +21,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = {"brand", "options"})
     Optional<Product> findWithDetailsById(Long id);
 
+    /** 주문을 취소할 때는 음수를 넘깁니다. */
     @Modifying
     @Query("update Product p set p.salesCount = p.salesCount + :quantity where p.id = :id")
-    void increaseSalesCount(Long id, int quantity);
+    void changeSalesCount(Long id, int quantity);
 }

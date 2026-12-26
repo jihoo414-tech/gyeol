@@ -23,7 +23,9 @@ export function OrderList() {
         <li key={order.id} className="border-b border-line">
           <Link href={`/orders/${order.id}`} className="flex items-center justify-between gap-6 py-5 hover:text-cobalt">
             <span>
-              <span className="block text-sm text-muted">{orderDate(order.orderedAt)}</span>
+              <span className="block text-sm text-muted">{orderDate(order.orderedAt)}
+                {order.status === "CANCELED" && <span className="text-alert"> 취소됨</span>}
+              </span>
               {order.items[0].name}
               {order.items.length > 1 && ` 외 ${order.items.length - 1}종`}
             </span>

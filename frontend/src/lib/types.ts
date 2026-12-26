@@ -53,7 +53,7 @@ export type CartLine = {
 
 export type Order = {
   id: number;
-  status: "PAID";
+  status: "PAID" | "CANCELED";
   receiverName: string;
   phone: string;
   address: string;
