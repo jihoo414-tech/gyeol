@@ -343,7 +343,7 @@ class ReturnTests {
     private Long order(LoginMember buyer, Long memberCouponId, Long productId, int quantity) {
         cartService.add(buyer.getId(), productService.get(productId).options().getFirst().id(), quantity);
         return orderService.place(buyer.getId(), Set.of(cartService.list(buyer.getId()).getFirst().id()),
-                "테스터", "010-0000-0000", "서울시 테스트로 1", memberCouponId, null);
+                "테스터", "010-0000-0000", "서울시 테스트로 1", memberCouponId, 0, null);
     }
 
     private Long product(int price, int stock) {

@@ -88,14 +88,9 @@ public class OrderItem {
         return quantity - activeReturns().filter(r -> !r.isExchange()).mapToInt(OrderReturn::getQuantity).sum();
     }
 
-    /** 신청했거나 완료한 반품의 환불 금액 */
-    long getRefundPrice() {
-        return activeReturns().mapToLong(OrderReturn::getRefundPrice).sum();
-    }
-
     OrderReturn addReturn(int quantity, ReturnReason reason, String detail, String exchangeSize,
-                          long refundPrice) {
-        OrderReturn orderReturn = new OrderReturn(this, quantity, reason, detail, exchangeSize, refundPrice);
+                          long refundPrice, long refundPoints) {
+        OrderReturn orderReturn = new OrderReturn(this, quantity, reason, detail, exchangeSize, refundPrice, refundPoints);
         returns.add(orderReturn);
         return orderReturn;
     }
@@ -104,7 +99,8 @@ public class OrderItem {
         returnedQuantity += quantity;
     }
 
-    private Stream<OrderReturn> activeReturns() {
+    /** 신청했거나 완료한 반품 */
+    Stream<OrderReturn> activeReturns() {
         return returns.stream().filter(r -> r.getStatus() != ReturnStatus.REJECTED);
     }
 }

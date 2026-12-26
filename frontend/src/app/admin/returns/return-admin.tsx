@@ -24,6 +24,9 @@ const FILTERS: { value: ReturnStatus | ""; label: string }[] = [
   ...(Object.keys(RETURN_STATUS) as ReturnStatus[]).map((value) => ({ value, label: RETURN_STATUS[value] })),
 ];
 
+const refundText = (info: ReturnInfo) =>
+  won(info.refundPrice) + (info.refundPoints > 0 ? `과 적립금 ${won(info.refundPoints)}` : "");
+
 export function ReturnAdmin() {
   const [status, setStatus] = useState<ReturnStatus | "">("REQUESTED");
   const [page, setPage] = useState(0);
@@ -47,7 +50,7 @@ export function ReturnAdmin() {
     const { info } = item;
     const action =
       info.exchangeSize === null
-        ? `${won(info.refundPrice)}을 환불하고 반품을 완료합니다.`
+        ? `${refundText(info)}을 환불하고 반품을 완료합니다.`
         : `${info.exchangeSize} 사이즈 ${info.quantity}개를 보내고 교환을 완료합니다.`;
     if (!window.confirm(`상품을 돌려받았나요? ${action}`)) return;
     void process(`/api/admin/returns/${info.id}/complete`, `${returnKind(info)} ${info.id}번을 완료했습니다.`);
@@ -120,7 +123,7 @@ export function ReturnAdmin() {
                   <p className={info.status === "REJECTED" ? "text-alert" : "font-semibold"}>
                     {returnStatus(info)}
                   </p>
-                  {info.exchangeSize === null && <p>{won(info.refundPrice)}</p>}
+                  {info.exchangeSize === null && <p>{refundText(info)}</p>}
                 </div>
                 {info.status === "REQUESTED" && rejecting !== info.id && (
                   <div className="flex items-center gap-4">

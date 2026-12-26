@@ -310,7 +310,7 @@ class AdminTests {
 
     private Long order(LoginMember buyer, Long itemId, Long expectedPrice) {
         return orderService.place(buyer.getId(), Set.of(itemId), "테스터", "010-0000-0000", "서울시 테스트로 1",
-                null, expectedPrice);
+                null, 0, expectedPrice);
     }
 
     private Long product(int stock) {

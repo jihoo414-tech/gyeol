@@ -284,7 +284,7 @@ class ReviewWishTests {
     private void buy(LoginMember buyer, Product product) {
         cartService.add(buyer.getId(), product.getOptions().getFirst().getId(), 1);
         orderService.place(buyer.getId(), Set.of(cartService.list(buyer.getId()).getFirst().id()),
-                "테스터", "010-0000-0000", "서울시 테스트로 1", null, null);
+                "테스터", "010-0000-0000", "서울시 테스트로 1", null, 0, null);
     }
 
     private LoginMember member(String name) {

@@ -2,6 +2,8 @@ package com.gyeol.shop.order;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
+import com.gyeol.shop.point.PointService;
+import com.gyeol.shop.point.PointType;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
 import com.gyeol.shop.product.StockService;
@@ -27,13 +29,15 @@ public class ReturnService {
     private final ProductOptionRepository optionRepository;
     private final ProductRepository productRepository;
     private final StockService stockService;
+    private final PointService pointService;
 
     public record ReturnResponse(Long id, ReturnStatus status, int quantity, ReturnReason reason, String detail,
-                                 String exchangeSize, long refundPrice, String rejectReason, Instant requestedAt,
-                                 Instant processedAt) {
+                                 String exchangeSize, long refundPrice, long refundPoints, long revokedPoints,
+                                 String rejectReason, Instant requestedAt, Instant processedAt) {
         static ReturnResponse from(OrderReturn r) {
             return new ReturnResponse(r.getId(), r.getStatus(), r.getQuantity(), r.getReason(), r.getDetail(),
-                    r.getExchangeSize(), r.getRefundPrice(), r.getRejectReason(), r.getRequestedAt(), r.getProcessedAt());
+                    r.getExchangeSize(), r.getRefundPrice(), r.getRefundPoints(), r.getRevokedPoints(),
+                    r.getRejectReason(), r.getRequestedAt(), r.getProcessedAt());
         }
     }
 
@@ -80,8 +84,19 @@ public class ReturnService {
             restock(item, item.getSize(), orderReturn.getQuantity());
         }
         if (!orderReturn.isExchange()) {
+            returnPoints(orderReturn);
             productRepository.changeSalesCount(item.getProductId(), -orderReturn.getQuantity());
         }
+    }
+
+    /** 쓴 적립금은 돌려주고, 쌓인 구매 적립과 리뷰 적립은 되돌립니다. */
+    private void returnPoints(OrderReturn orderReturn) {
+        OrderItem item = orderReturn.getOrderItem();
+        Order order = item.getOrder();
+        Long memberId = order.getMember().getId();
+        pointService.changeByOrder(memberId, PointType.ORDER_REFUND, orderReturn.getRefundPoints(), order.getId());
+        pointService.changeByOrder(memberId, PointType.ORDER_REVOKE, -order.revokePoints(orderReturn), order.getId());
+        pointService.syncReviewReward(memberId, item.getProductId());
     }
 
     /** 교환을 거절하면 신청할 때 잡아 둔 재고를 풀어 줍니다. */

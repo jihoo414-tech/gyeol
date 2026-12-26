@@ -17,6 +17,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @EntityGraph(attributePaths = "member")
     Optional<Review> findByMemberIdAndProductId(Long memberId, Long productId);
 
+    boolean existsByMemberIdAndProductId(Long memberId, Long productId);
+
     /** 사진을 동시에 올려도 장수 제한을 지키도록 리뷰 행을 잠급니다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Review r where r.id = :id and r.member.id = :memberId")
