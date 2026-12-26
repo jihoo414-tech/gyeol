@@ -21,6 +21,7 @@ import com.gyeol.shop.review.ReviewService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -162,6 +163,23 @@ class CouponRankingTests {
                 .andExpect(jsonPath("$[0].product.name").value("데일리 캔버스 토트"))
                 .andExpect(jsonPath("$[0].sold").value(0));
         mvc.perform(get("/api/rankings").param("period", "NOPE")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 팔린_상품_뒤를_누적_판매량_순서로_겹치지_않게_채운다() {
+        LoginMember member = member();
+        Product sold = product();
+        order(member, addToCart(member, sold), null);
+
+        var ranking = rankingController.ranking(RankingPeriod.DAILY, null);
+        assertThat(ranking).hasSize(20);
+        assertThat(ranking).extracting(r -> r.product().id()).doesNotHaveDuplicates();
+        assertThat(ranking).extracting(RankingController.RankingItem::sold)
+                .isSortedAccordingTo(Comparator.reverseOrder()).contains(0L);
+        assertThat(ranking.stream().filter(r -> r.sold() == 0)
+                .map(r -> productRepository.findById(r.product().id()).orElseThrow().getSalesCount()))
+                .isSortedAccordingTo(Comparator.reverseOrder());
+        assertThat(ranking).anyMatch(r -> r.product().id().equals(sold.getId()) && r.sold() == 1);
     }
 
     @Test

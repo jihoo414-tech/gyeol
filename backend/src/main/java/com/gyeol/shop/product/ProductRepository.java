@@ -13,10 +13,14 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
-    /** 상점에 보이는 상품을 분류와 검색어로 고르는 조건. 목록과 필터 항목이 같은 조건을 씁니다. */
+    /**
+     * 상점에 보이는 상품을 분류와 검색어로 고르는 조건. 목록과 필터 항목이 같은 조건을 씁니다.
+     * 브랜드 이름은 상품마다 연결해서 비교하지 않고, 맞는 브랜드를 한 번만 찾아 둡니다.
+     */
     String IN_CATEGORY = """
             p.onSale and (:category is null or p.category = :category)
-              and (lower(p.name) like :pattern escape '!' or lower(p.brand.name) like :pattern escape '!')
+              and (lower(p.name) like :pattern escape '!' or p.brand.id in (
+                  select m.id from Brand m where lower(m.name) like :pattern escape '!'))
             """;
 
     String IN_SHOP = IN_CATEGORY + " and (:subCategory is null or p.subCategory = :subCategory) ";

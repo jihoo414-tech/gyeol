@@ -2,6 +2,7 @@ package com.gyeol.shop.sales;
 
 import com.gyeol.shop.order.Order;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.Query;
@@ -10,57 +11,72 @@ import org.springframework.data.repository.Repository;
 /** 기간은 모두 주문한 시각으로 찾고, from은 포함하고 until은 포함하지 않습니다. */
 public interface SalesRepository extends Repository<Order, Long> {
 
-    /** 주문 한 건의 금액. paid는 쿠폰 할인과 적립금을 뺀 결제 금액이고, refunded는 완료한 반품만 더합니다. */
-    record OrderAmount(Instant orderedAt, boolean canceled, long paid, long couponDiscount, long usedPoints,
-                       long refunded) {
+    /**
+     * 하루 치 주문의 금액 합계. day는 from부터 지난 날 수이고, 취소한 주문은 따로 모읍니다.
+     * paid는 쿠폰 할인과 적립금을 뺀 결제 금액입니다.
+     */
+    record DailyAmount(int day, boolean canceled, long orderCount, long paid, long couponDiscount, long usedPoints) {
     }
 
-    /** returned는 완료한 반품만 세고 교환은 세지 않습니다. */
-    record ReturnCount(long delivered, long returned) {
+    /** 하루 치 주문에서 완료한 반품의 환불 금액 합계 */
+    record DailyRefund(int day, long refunded) {
     }
 
-    /** sold는 반품을 뺀 수량, amount는 그 수량의 판매가 합계(쿠폰 할인과 적립금을 빼기 전)입니다. */
-    record ProductSales(Long productId, String brand, String name, long sold, long returned, long amount) {
+    /**
+     * 상품 하나가 기간 안에 팔린 합계입니다. sold는 반품을 뺀 수량, amount는 그 수량의 판매가 합계(쿠폰 할인과 적립금을
+     * 빼기 전)입니다. returned는 완료한 반품만 세고 교환은 세지 않습니다. delivered는 배송이 끝난 주문의 수량입니다.
+     */
+    record ProductAmount(Long productId, long sold, long returned, long amount, long delivered) {
+    }
+
+    record ProductName(Long id, String brand, String name) {
     }
 
     record StockLine(Long productId, String brand, String name, String size, int stock) {
     }
 
+    /** 주문을 하나씩 가져오면 기간이 길 때 느리므로 DB에서 날짜별로 더합니다. */
     @Query("""
-            select new com.gyeol.shop.sales.SalesRepository$OrderAmount(
-                o.orderedAt,
-                case when o.status = com.gyeol.shop.order.OrderStatus.CANCELED then true else false end,
-                o.totalPrice, o.discountPrice, o.usedPoints,
-                (select coalesce(sum(r.refundPrice), 0) from OrderReturn r
-                 where r.orderItem.order = o and r.status = com.gyeol.shop.order.ReturnStatus.COMPLETED))
+            select new com.gyeol.shop.sales.SalesRepository$DailyAmount(
+                cast(timestampdiff(day, :from, o.orderedAt) as integer) as day,
+                case when o.status = com.gyeol.shop.order.OrderStatus.CANCELED then true else false end as canceled,
+                count(o), sum(o.totalPrice), sum(o.discountPrice), sum(o.usedPoints))
             from Order o
             where o.orderedAt >= :from and o.orderedAt < :until
+            group by day, canceled
             """)
-    List<OrderAmount> findOrderAmounts(Instant from, Instant until);
+    List<DailyAmount> sumDaily(Instant from, Instant until);
 
     @Query("""
-            select new com.gyeol.shop.sales.SalesRepository$ReturnCount(
-                coalesce(sum(i.quantity), 0), coalesce(sum(i.returnedQuantity), 0))
+            select new com.gyeol.shop.sales.SalesRepository$DailyRefund(
+                cast(timestampdiff(day, :from, r.orderItem.order.orderedAt) as integer) as day, sum(r.refundPrice))
+            from OrderReturn r
+            where r.orderItem.order.orderedAt >= :from and r.orderItem.order.orderedAt < :until
+              and r.status = com.gyeol.shop.order.ReturnStatus.COMPLETED
+              and r.orderItem.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED
+            group by day
+            """)
+    List<DailyRefund> sumDailyRefunds(Instant from, Instant until);
+
+    /** 많이 팔린 상품과 반품률에 함께 씁니다. 주문 상품을 모두 읽는 무거운 쿼리라서 한 번만 실행합니다. */
+    @Query("""
+            select new com.gyeol.shop.sales.SalesRepository$ProductAmount(
+                i.productId, sum(i.quantity - i.returnedQuantity), sum(i.returnedQuantity),
+                sum(cast(i.unitPrice as long) * (i.quantity - i.returnedQuantity)),
+                sum(case when i.order.status = com.gyeol.shop.order.OrderStatus.DELIVERED then i.quantity else 0 end))
             from OrderItem i
             where i.order.orderedAt >= :from and i.order.orderedAt < :until
-              and i.order.status = com.gyeol.shop.order.OrderStatus.DELIVERED
-            """)
-    ReturnCount countReturns(Instant from, Instant until);
-
-    /** 주문 뒤에 이름이 바뀐 상품도 한 줄로 모으도록 지금 상품 정보를 씁니다. */
-    @Query("""
-            select new com.gyeol.shop.sales.SalesRepository$ProductSales(
-                p.id, b.name, p.name, sum(i.quantity - i.returnedQuantity), sum(i.returnedQuantity),
-                sum(cast(i.unitPrice as long) * (i.quantity - i.returnedQuantity)))
-            from OrderItem i join Product p on p.id = i.productId join p.brand b
-            where i.order.orderedAt >= :from and i.order.orderedAt < :until
               and i.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED
-            group by p.id, b.name, p.name
-            having sum(i.quantity - i.returnedQuantity) > 0
-            order by sum(i.quantity - i.returnedQuantity) desc,
-                     sum(cast(i.unitPrice as long) * (i.quantity - i.returnedQuantity)) desc, p.id desc
+            group by i.productId
             """)
-    List<ProductSales> findTopProducts(Instant from, Instant until, Limit limit);
+    List<ProductAmount> sumByProduct(Instant from, Instant until);
+
+    /** 주문 뒤에 이름이 바뀌었어도 지금 이름을 찾습니다. */
+    @Query("""
+            select new com.gyeol.shop.sales.SalesRepository$ProductName(p.id, b.name, p.name)
+            from Product p join p.brand b where p.id in :ids
+            """)
+    List<ProductName> findNames(Collection<Long> ids);
 
     /** 판매 중인 상품만 봅니다. 재고가 적은 순서이고, 같으면 많이 팔린 상품이 앞섭니다. */
     @Query("""
