@@ -161,7 +161,7 @@ test("배송이 끝난 상품을 다른 사이즈로 교환한다", async ({ pag
   const name = "물결 조직 풀오버";
   await signUp(page);
   await openProduct(page, name);
-  await page.getByText("M", { exact: true }).click();
+  await page.getByText("M", { exact: true }).filter({ visible: true }).click();
   await page.getByRole("button", { name: "장바구니 담기" }).click();
   await page.getByRole("link", { name: "장바구니 보기" }).click();
   await placeOrder(page);
