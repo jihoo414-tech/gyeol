@@ -13,10 +13,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = "brand")
     @Query("""
             select p from Product p
-            where (:category is null or p.category = :category)
+            where p.onSale and (:category is null or p.category = :category)
               and (lower(p.name) like :pattern escape '!' or lower(p.brand.name) like :pattern escape '!')
             """)
     Page<Product> search(Category category, String pattern, Pageable pageable);
+
+    /** 관리자 화면용. 판매를 중지한 상품도 찾습니다. */
+    @EntityGraph(attributePaths = "brand")
+    @Query("""
+            select p from Product p
+            where lower(p.name) like :pattern escape '!' or lower(p.brand.name) like :pattern escape '!'
+            """)
+    Page<Product> searchAll(String pattern, Pageable pageable);
 
     @EntityGraph(attributePaths = {"brand", "options"})
     Optional<Product> findWithDetailsById(Long id);

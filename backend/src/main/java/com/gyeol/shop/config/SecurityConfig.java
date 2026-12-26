@@ -24,6 +24,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/rankings", "/api/coupons").permitAll()
                         .requestMatchers("/api/auth/**", "/error").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 // 브라우저 앱은 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 돌려보냅니다.
                 .csrf(csrf -> csrf.spa())

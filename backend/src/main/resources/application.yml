@@ -24,5 +24,8 @@ server:
         http-only: true
         same-site: lax
 app:
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
   seed:
     enabled: true

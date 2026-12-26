@@ -264,7 +264,7 @@ class CouponRankingTests {
 
     private Long order(LoginMember member, Long itemId, Long memberCouponId) {
         return orderService.place(member.getId(), Set.of(itemId), "테스터", "010-0000-0000", "서울시 테스트로 1",
-                memberCouponId);
+                memberCouponId, null);
     }
 
     private LoginMember member() {

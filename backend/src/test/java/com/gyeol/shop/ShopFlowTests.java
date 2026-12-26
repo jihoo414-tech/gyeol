@@ -166,7 +166,7 @@ class ShopFlowTests {
     }
 
     private Long order(LoginMember buyer, Long... itemIds) {
-        return orderService.place(buyer.getId(), Set.of(itemIds), "테스터", "010-0000-0000", "서울시 테스트로 1", null);
+        return orderService.place(buyer.getId(), Set.of(itemIds), "테스터", "010-0000-0000", "서울시 테스트로 1", null, null);
     }
 
     private LoginMember member() {

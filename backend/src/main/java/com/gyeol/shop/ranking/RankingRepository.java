@@ -23,7 +23,7 @@ public interface RankingRepository extends Repository<Product, Long> {
                     where i.productId = p.id and i.order.orderedAt >= :since
                       and i.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED) as sold
             from Product p
-            where (:category is null or p.category = :category)
+            where p.onSale and (:category is null or p.category = :category)
             order by sold desc, p.salesCount desc, p.id desc
             """)
     List<RankedProduct> findRanking(Instant since, Category category, Limit limit);

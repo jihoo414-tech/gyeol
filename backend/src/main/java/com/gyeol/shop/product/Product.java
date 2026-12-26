@@ -5,10 +5,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+/** 바뀐 열만 저장합니다. 상품을 고치는 동안 주문이 올린 salesCount를 옛 값으로 덮어쓰지 않습니다. */
+@DynamicUpdate
 @Table(indexes = @Index(name = "idx_product_category", columnList = "category"))
 public class Product {
 
@@ -49,6 +52,11 @@ public class Product {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** false면 상점에 보이지 않고 주문할 수 없습니다. */
+    @Setter
+    @Column(nullable = false)
+    private boolean onSale = true;
+
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     private List<ProductOption> options = new ArrayList<>();
@@ -56,6 +64,13 @@ public class Product {
     @Builder
     private Product(Brand brand, String name, Category category, String description,
                     int listPrice, int discountRate, String colorHex, long salesCount, Instant createdAt) {
+        edit(brand, name, category, description, listPrice, discountRate, colorHex);
+        this.salesCount = salesCount;
+        this.createdAt = createdAt;
+    }
+
+    void edit(Brand brand, String name, Category category, String description,
+              int listPrice, int discountRate, String colorHex) {
         this.brand = brand;
         this.name = name;
         this.category = category;
@@ -64,8 +79,6 @@ public class Product {
         this.discountRate = discountRate;
         this.salePrice = Math.toIntExact((long) listPrice * (100 - discountRate) / 100 / 10 * 10);
         this.colorHex = colorHex;
-        this.salesCount = salesCount;
-        this.createdAt = createdAt;
     }
 
     public void addOption(String size, int stock) {

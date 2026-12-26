@@ -22,12 +22,13 @@ public class WishService {
     @Transactional(readOnly = true)
     public List<ProductSummary> list(Long memberId) {
         return wishRepository.findByMemberIdOrderByIdDesc(memberId).stream()
+                .filter(wish -> wish.getProduct().isOnSale())
                 .map(wish -> ProductSummary.from(wish.getProduct())).toList();
     }
 
     /** 이미 찜한 상품이면 그대로 둡니다. 저장이 실패해도 계속할 수 있게 트랜잭션으로 묶지 않습니다. */
     public void add(Long memberId, Long productId) {
-        Product product = productRepository.findById(productId)
+        Product product = productRepository.findById(productId).filter(Product::isOnSale)
                 .orElseThrow(() -> ApiException.notFound("상품을 찾을 수 없습니다."));
         if (wishRepository.existsByMemberIdAndProductId(memberId, productId)) {
             return;
