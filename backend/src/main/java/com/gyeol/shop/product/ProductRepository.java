@@ -3,6 +3,7 @@ package com.gyeol.shop.product;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -64,6 +65,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     @EntityGraph(attributePaths = {"brand", "options"})
     Optional<Product> findWithDetailsById(Long id);
+
+    /** 넘긴 상품 가운데 지금 판매 중인 상품 */
+    @Query("select p.id from Product p where p.id in :ids and p.onSale")
+    Set<Long> findOnSaleIds(Collection<Long> ids);
 
     /** 주문을 취소하거나 반품할 때는 음수를 넘깁니다. */
     @Modifying

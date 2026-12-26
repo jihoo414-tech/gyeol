@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CouponInfo } from "@/components/coupon-info";
+import { ErrorText } from "@/components/error-text";
 import { LoadState } from "@/components/member-data";
 import { useSession } from "@/components/session";
-import { api, ApiError, errorMessage } from "@/lib/client-api";
+import { api, errorMessage, loginHref, needsLogin } from "@/lib/client-api";
 import type { AvailableCoupon, MyCoupon } from "@/lib/types";
 
 export function CouponList() {
@@ -41,8 +42,8 @@ export function CouponList() {
     try {
       await api(`/api/coupons/${id}/issue`, "POST");
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        router.push("/login?next=/coupons");
+      if (needsLogin(e)) {
+        router.push(loginHref());
         return;
       }
       setError(errorMessage(e));
@@ -55,11 +56,7 @@ export function CouponList() {
   if (!available) return <LoadState error={error} />;
   return (
     <>
-      {error && (
-        <p role="alert" className="mt-6 text-alert">
-          {error}
-        </p>
-      )}
+      <ErrorText className="mt-6">{error}</ErrorText>
       {available.length === 0 ? (
         <p className="py-10 text-muted">지금 받을 수 있는 쿠폰이 없습니다.</p>
       ) : (

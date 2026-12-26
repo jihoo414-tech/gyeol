@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
 import { ResultText } from "../../result-text";
-import { useAction } from "../../use-action";
 import { ProductFields, readProduct } from "../product-fields";
 import { ReleaseFields, readRelease } from "../release-fields";
 

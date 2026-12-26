@@ -119,3 +119,13 @@ test("보던 마지막 페이지가 없어지면 남은 페이지로 옮긴다",
   await expect(page.getByText("1 / 2")).toBeVisible();
   await expect(page.getByRole("list", { name: "적립금 내역" }).getByRole("listitem")).toHaveCount(1);
 });
+
+test("휴대전화에서 로그인해도 머리말이 세 줄을 넘지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signUp(page);
+  await expect(header(page, "장바구니")).toBeInViewport({ ratio: 1 });
+  // 한 줄은 약 40px입니다. 네 줄이 되면 190px를 넘습니다.
+  expect((await page.getByRole("banner").boundingBox())?.height).toBeLessThan(170);
+  await header(page, "찜").click();
+  await expect(page.getByRole("heading", { level: 1, name: "찜한 상품" })).toBeVisible();
+});

@@ -1,66 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { ErrorText } from "@/components/error-text";
 import { LoadState } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { QuestionContent } from "@/components/question-content";
 import { useSession } from "@/components/session";
-import { api, errorMessage } from "@/lib/client-api";
+import { useAction } from "@/components/use-action";
+import { useApiData } from "@/components/use-api-data";
+import { api } from "@/lib/client-api";
 import type { Page, Question } from "@/lib/types";
-
-const textButton = "min-h-11 cursor-pointer text-sm underline underline-offset-4";
 
 export function Questions({ productId }: { productId: number }) {
   const { member } = useSession();
   /** undefined는 로그인 확인 중입니다. */
   const viewer = member && member.id;
   const [page, setPage] = useState(0);
-  const lastRequest = useRef(0);
-  const [data, setData] = useState<Page<Question>>();
-  const [loadError, setLoadError] = useState("");
+  // 로그인한 회원에 따라 볼 수 있는 비밀글이 달라 로그인 확인을 기다립니다.
+  const path = viewer === undefined ? null : `/api/products/${productId}/questions?page=${page}`;
+  const { data, error: loadError, load } = useApiData<Page<Question>>(path, { reloadKey: viewer });
   const [writing, setWriting] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run, clear } = useAction();
 
-  const load = useCallback(async () => {
-    // 로그인한 회원에 따라 볼 수 있는 비밀글이 달라 로그인 확인을 기다립니다.
-    if (viewer === undefined) return;
-    const request = ++lastRequest.current;
-    try {
-      const next = await api<Page<Question>>(`/api/products/${productId}/questions?page=${page}`);
-      if (request !== lastRequest.current) return;
-      setData(next);
-      setLoadError("");
-    } catch (e) {
-      if (request === lastRequest.current) setLoadError(errorMessage(e));
-    }
-  }, [productId, page, viewer]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 응답을 받은 뒤에만 상태를 바꿉니다.
-    void load();
-  }, [load]);
-
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setError("");
-    try {
+  const change = (action: () => Promise<unknown>) =>
+    run(async () => {
       await action();
       setWriting(false);
       // 첫 페이지가 아니면 setPage가 목록을 다시 불러옵니다.
       await (page === 0 ? load() : setPage(0));
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void run(() =>
+    void change(() =>
       api("/api/questions", "POST", {
         productId,
         content: form.get("content"),
@@ -100,7 +74,7 @@ export function Questions({ productId }: { productId: number }) {
           className="btn mt-4"
           disabled={busy}
           onClick={() => {
-            setError("");
+            clear();
             setWriting(true);
           }}
         >
@@ -129,17 +103,13 @@ export function Questions({ productId }: { productId: number }) {
             <button className="btn" disabled={busy}>
               등록하기
             </button>
-            <button type="button" className={textButton} disabled={busy} onClick={() => setWriting(false)}>
+            <button type="button" className="text-btn" disabled={busy} onClick={() => setWriting(false)}>
               취소
             </button>
           </div>
         </form>
       )}
-      {(error || (loadError && data)) && (
-        <p role="alert" className="mt-4 text-alert">
-          {error || loadError}
-        </p>
-      )}
+      <ErrorText className="mt-4">{error || (data && loadError)}</ErrorText>
 
       {!data ? (
         <LoadState error={loadError} />
@@ -153,11 +123,11 @@ export function Questions({ productId }: { productId: number }) {
               {question.mine && (
                 <button
                   type="button"
-                  className={`${textButton} mt-1 text-muted hover:text-alert`}
+                  className="text-btn mt-1 text-muted hover:text-alert"
                   disabled={busy}
                   onClick={() => {
                     if (window.confirm("문의를 삭제할까요? 답변도 함께 지워집니다.")) {
-                      void run(() => api(`/api/questions/${question.id}`, "DELETE"));
+                      void change(() => api(`/api/questions/${question.id}`, "DELETE"));
                     }
                   }}
                 >

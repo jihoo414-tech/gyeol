@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { orderDate, won, type Product } from "@/lib/types";
+import { koreanDateTime, won } from "@/lib/format";
+import type { Product } from "@/lib/types";
 import { GarmentTile } from "./garment";
 import { WishButton } from "./wish-button";
 
@@ -40,10 +41,7 @@ export function ProductGrid({ products, sold }: { products: Product[]; sold?: nu
         <li key={product.id} className="relative">
           <Link href={`/products/${product.id}`} className="group block">
             <GarmentTile
-              category={product.category}
-              color={product.colorHex}
-              seed={product.id}
-              imageId={product.imageId}
+              product={product}
               sizes="(min-width: 1152px) 270px, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
               className="aspect-[5/6]"
             />
@@ -61,7 +59,7 @@ export function ProductGrid({ products, sold }: { products: Product[]; sold?: nu
             <Rating product={product} />
             {product.release && (
               <p className="mt-1 text-sm font-semibold text-cobalt">
-                {product.release.opened ? "한정 발매" : `${orderDate(product.release.opensAt)} 발매`}
+                {product.release.opened ? "한정 발매" : `${koreanDateTime(product.release.opensAt)} 발매`}
               </p>
             )}
             {sold && sold[index] > 0 && <p className="mt-1 text-sm text-muted">{sold[index]}개 판매</p>}

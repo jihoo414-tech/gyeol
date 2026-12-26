@@ -1,10 +1,10 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
 import type { Release } from "@/lib/types";
 import { ResultText } from "../../result-text";
-import { useAction } from "../../use-action";
 import { ReleaseFields, readRelease } from "../release-fields";
 
 type Props = { url: string; release: Release | null; onChange: () => Promise<void> };

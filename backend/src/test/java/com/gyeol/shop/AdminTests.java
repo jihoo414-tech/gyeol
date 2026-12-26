@@ -132,7 +132,13 @@ class AdminTests {
         assertThatThrownBy(() -> order(buyer, itemId, null)).isInstanceOf(ApiException.class);
 
         productService.changeOnSale(id, true);
-        order(buyer, itemId, null);
+        Long orderId = order(buyer, itemId, null);
+        assertThat(orderService.get(buyer.getId(), orderId).items().getFirst().onSale()).isTrue();
+
+        // 산 뒤에 판매를 멈추면 주문 내역에서 상품 화면으로 가는 링크를 뺄 수 있게 알려 줍니다.
+        productService.changeOnSale(id, false);
+        assertThat(orderService.get(buyer.getId(), orderId).items().getFirst().onSale()).isFalse();
+        assertThat(orderService.list(buyer.getId()).getFirst().items().getFirst().onSale()).isFalse();
     }
 
     @Test

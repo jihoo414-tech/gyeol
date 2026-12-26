@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { ErrorText } from "@/components/error-text";
+import { FilterButtons } from "@/components/filter-buttons";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
+import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
-import { ORDER_STATUS, orderDate, won, type Order, type OrderStatus, type Page } from "@/lib/types";
+import { koreanDateTime, won } from "@/lib/format";
+import { ORDER_STATUS, type Order, type OrderStatus, type Page } from "@/lib/types";
 import { ResultText } from "../result-text";
-import { useAction } from "../use-action";
 
 const FILTERS: { value: OrderStatus | ""; label: string }[] = [
   { value: "", label: "전체" },
@@ -30,28 +33,17 @@ export function OrderAdmin() {
   return (
     <>
       <h1 className="font-display text-4xl font-bold">주문 관리</h1>
-      <div role="group" aria-label="주문 상태" className="mt-6 flex flex-wrap gap-x-5 text-sm">
-        {FILTERS.map((filter) => (
-          <button
-            key={filter.value}
-            type="button"
-            aria-pressed={filter.value === status}
-            onClick={() => {
-              setStatus(filter.value);
-              setPage(0);
-            }}
-            className="min-h-11 cursor-pointer text-muted hover:text-cobalt aria-pressed:font-semibold aria-pressed:text-ink"
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
+      <FilterButtons
+        label="주문 상태"
+        items={FILTERS}
+        value={status}
+        onChange={(next) => {
+          setStatus(next);
+          setPage(0);
+        }}
+      />
       {result?.ok === false && <ResultText result={result} />}
-      {error && data && (
-        <p role="alert" className="text-alert">
-          {error}
-        </p>
-      )}
+      {data && <ErrorText>{error}</ErrorText>}
       {!data ? (
         <LoadState error={error} />
       ) : data.items.length === 0 ? (
@@ -64,7 +56,7 @@ export function OrderAdmin() {
               <li key={order.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line py-5">
                 <div className="min-w-60 flex-1">
                   <p className="text-sm text-muted">
-                    주문 {order.id}, {orderDate(order.orderedAt)}
+                    주문 {order.id}, {koreanDateTime(order.orderedAt)}
                   </p>
                   {order.items.map((item, index) => (
                     <p key={index}>

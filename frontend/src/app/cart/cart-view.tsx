@@ -1,25 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AddressFields, addressValues } from "@/components/address-fields";
-import { GarmentTile } from "@/components/garment";
+import { EmptyList } from "@/components/empty-list";
+import { ErrorText } from "@/components/error-text";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { useSession } from "@/components/session";
-import { api, errorMessage } from "@/lib/client-api";
-import {
-  couponDiscount,
-  orderDate,
-  won,
-  type Address,
-  type CartLine,
-  type MyCoupon,
-  type Points,
-} from "@/lib/types";
-
-const addressOption =
-  "flex cursor-pointer items-start gap-3 border border-line bg-white p-3 has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-cobalt";
+import { useAction } from "@/components/use-action";
+import { api } from "@/lib/client-api";
+import { won } from "@/lib/format";
+import { couponDiscount, type Address, type CartLine, type MyCoupon, type Points } from "@/lib/types";
+import { AddressPicker } from "./address-picker";
+import { CartRow } from "./cart-row";
 
 export function CartView() {
   const router = useRouter();
@@ -33,20 +26,10 @@ export function CartView() {
   const [pointInput, setPointInput] = useState("");
   const [couponId, setCouponId] = useState("");
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run } = useAction();
 
   if (!lines) return <LoadState error={loadError} />;
-  if (lines.length === 0) {
-    return (
-      <div className="py-16">
-        <p className="text-lg">아직 담은 상품이 없습니다.</p>
-        <Link href="/products" className="btn mt-6">
-          상품 보러 가기
-        </Link>
-      </div>
-    );
-  }
+  if (lines.length === 0) return <EmptyList text="아직 담은 상품이 없습니다." className="py-16" />;
 
   const chosen = lines.filter((line) => !excluded.has(line.id));
   const total = chosen.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
@@ -65,18 +48,14 @@ export function CartView() {
   const addressLoading = !addresses && !addressError;
   const short = chosen.find((line) => line.quantity > line.stock);
 
-  async function change(action: () => Promise<void>) {
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      await Promise.all([load(), loadCoupons(), loadPoints(), refresh()]);
-      setBusy(false);
-    }
-  }
+  const change = (action: () => Promise<void>) =>
+    run(async () => {
+      try {
+        await action();
+      } finally {
+        await Promise.all([load(), loadCoupons(), loadPoints(), refresh()]);
+      }
+    });
 
   function toggle(id: number) {
     const next = new Set(excluded);
@@ -115,122 +94,20 @@ export function CartView() {
     <div className="mt-8 grid items-start gap-12 lg:grid-cols-[1fr_360px]">
       <ul className="border-t border-ink">
         {lines.map((line) => (
-          <li key={line.id} className="flex gap-4 border-b border-line py-5">
-            <input
-              type="checkbox"
-              checked={!excluded.has(line.id)}
-              onChange={() => toggle(line.id)}
-              aria-label={`${line.name} 주문에 포함`}
-              className="mt-1 size-5 shrink-0 accent-cobalt"
-            />
-            <GarmentTile
-              category={line.category}
-              color={line.colorHex}
-              seed={line.productId}
-              imageId={line.imageId}
-              sizes="96px"
-              className="h-28 w-24 shrink-0"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm text-muted">{line.brand}</p>
-              <Link href={`/products/${line.productId}`} className="underline-offset-4 hover:underline">
-                {line.name}
-              </Link>
-              <p className="text-sm text-muted">사이즈 {line.size}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <div className="flex items-center border border-line bg-white">
-                  <button
-                    type="button"
-                    aria-label={`${line.name} 수량 줄이기`}
-                    className="size-10 cursor-pointer disabled:cursor-not-allowed disabled:text-line"
-                    disabled={busy || line.quantity <= 1}
-                    onClick={() =>
-                      change(() => api(`/api/cart/${line.id}`, "PATCH", { quantity: line.quantity - 1 }))
-                    }
-                  >
-                    −
-                  </button>
-                  <span className="w-8 text-center tabular-nums">{line.quantity}</span>
-                  <button
-                    type="button"
-                    aria-label={`${line.name} 수량 늘리기`}
-                    className="size-10 cursor-pointer disabled:cursor-not-allowed disabled:text-line"
-                    disabled={busy || line.quantity >= Math.min(line.stock, line.release?.limitPerMember ?? 99)}
-                    onClick={() =>
-                      change(() => api(`/api/cart/${line.id}`, "PATCH", { quantity: line.quantity + 1 }))
-                    }
-                  >
-                    +
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  aria-label={`${line.name} 삭제`}
-                  className="min-h-10 cursor-pointer text-sm text-muted underline underline-offset-4 hover:text-alert"
-                  disabled={busy}
-                  onClick={() => change(() => api(`/api/cart/${line.id}`, "DELETE"))}
-                >
-                  삭제
-                </button>
-                <p className="ml-auto font-semibold">{won(line.unitPrice * line.quantity)}</p>
-              </div>
-              {line.release && (
-                <p className="mt-2 text-sm text-cobalt">
-                  {!line.release.opened && `${orderDate(line.release.opensAt)} 발매, `}한 사람당{" "}
-                  {line.release.limitPerMember}개까지
-                </p>
-              )}
-              {line.quantity > line.stock && (
-                <p className="mt-2 text-sm text-alert">
-                  {line.stock === 0 ? "품절된 상품입니다." : `재고가 ${line.stock}개만 남았습니다.`}
-                </p>
-              )}
-            </div>
-          </li>
+          <CartRow
+            key={line.id}
+            line={line}
+            included={!excluded.has(line.id)}
+            busy={busy}
+            onToggle={() => toggle(line.id)}
+            onQuantity={(quantity) => change(() => api(`/api/cart/${line.id}`, "PATCH", { quantity }))}
+            onDelete={() => change(() => api(`/api/cart/${line.id}`, "DELETE"))}
+          />
         ))}
       </ul>
       <form onSubmit={order} className="space-y-5 border-t border-ink pt-5">
         <h2 className="font-display text-xl font-bold">배송 정보</h2>
-        {saved.length > 0 && (
-          <fieldset>
-            <legend className="sr-only">배송지 선택</legend>
-            <div className="max-h-96 space-y-2 overflow-y-auto">
-              {saved.map((a) => (
-                <label key={a.id} className={addressOption}>
-                  <input
-                    type="radio"
-                    name="addressId"
-                    checked={shipTo?.id === a.id}
-                    onChange={() => setAddressId(a.id)}
-                    className="mt-1 size-4 shrink-0 accent-cobalt"
-                  />
-                  <span className="min-w-0 wrap-anywhere">
-                    <span className="font-semibold">{a.receiverName}</span>
-                    {a.isDefault && <span className="ml-2 text-sm text-cobalt">기본 배송지</span>}
-                    <span className="block text-sm text-muted">{a.phone}</span>
-                    <span className="block text-sm">{a.address}</span>
-                  </span>
-                </label>
-              ))}
-              <label className={addressOption}>
-                <input
-                  type="radio"
-                  name="addressId"
-                  checked={!shipTo}
-                  onChange={() => setAddressId("new")}
-                  className="mt-1 size-4 shrink-0 accent-cobalt"
-                />
-                새 배송지 입력
-              </label>
-            </div>
-            <Link
-              href="/addresses"
-              className="inline-flex min-h-11 items-center text-sm underline underline-offset-4 hover:text-cobalt"
-            >
-              배송지 관리
-            </Link>
-          </fieldset>
-        )}
+        {saved.length > 0 && <AddressPicker addresses={saved} selected={shipTo} onSelect={setAddressId} />}
         {addressLoading ? (
           <p role="status" className="text-muted">
             배송지를 불러오는 중입니다
@@ -312,11 +189,7 @@ export function CartView() {
             배송이 끝나면 {won(Math.floor((payment * points.rewardPercent) / 100))}이 적립됩니다.
           </p>
         )}
-        {(error || loadError) && (
-          <p role="alert" className="text-alert">
-            {error || loadError}
-          </p>
-        )}
+        <ErrorText>{error || loadError}</ErrorText>
         <button className="btn w-full" disabled={busy || addressLoading || chosen.length === 0 || short !== undefined}>
           모의 결제로 주문하기
         </button>

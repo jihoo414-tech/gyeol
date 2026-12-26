@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { ErrorText } from "@/components/error-text";
 import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
-import { SUB_CATEGORIES, orderDate, won, type AdminProduct, type Page } from "@/lib/types";
+import { koreanDateTime, won } from "@/lib/format";
+import { SUB_CATEGORIES, type AdminProduct, type Page } from "@/lib/types";
 
 export function AdminProductList() {
   const [q, setQ] = useState("");
@@ -35,11 +37,7 @@ export function AdminProductList() {
         </label>
         <button className="btn">찾기</button>
       </form>
-      {error && data && (
-        <p role="alert" className="mt-4 text-alert">
-          {error}
-        </p>
-      )}
+      {data && <ErrorText className="mt-4">{error}</ErrorText>}
       {!data ? (
         <LoadState error={error} />
       ) : data.items.length === 0 ? (
@@ -49,14 +47,7 @@ export function AdminProductList() {
           {data.items.map(({ product, onSale, totalStock }) => (
             <li key={product.id} className="border-b border-line">
               <Link href={`/admin/products/${product.id}`} className="flex items-center gap-4 py-3 hover:text-cobalt">
-                <GarmentTile
-                  category={product.category}
-                  color={product.colorHex}
-                  seed={product.id}
-                  imageId={product.imageId}
-                  sizes="64px"
-                  className="h-20 w-16 shrink-0"
-                />
+                <GarmentTile product={product} sizes="64px" className="h-20 w-16 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm text-muted">
                     {product.brand} · {SUB_CATEGORIES.find((s) => s.value === product.subCategory)?.label}
@@ -65,7 +56,7 @@ export function AdminProductList() {
                   <span className="block text-sm text-muted">{won(product.salePrice)}</span>
                   {product.release && (
                     <span className="block text-sm text-cobalt">
-                      한정 발매 {orderDate(product.release.opensAt)}, 1인 {product.release.limitPerMember}개
+                      한정 발매 {koreanDateTime(product.release.opensAt)}, 1인 {product.release.limitPerMember}개
                     </span>
                   )}
                 </span>

@@ -6,9 +6,6 @@ import { CATEGORIES, PERIODS } from "@/lib/types";
 
 export const metadata: Metadata = { title: "랭킹" };
 
-const tab =
-  "py-2 text-muted hover:text-cobalt aria-[current]:font-semibold aria-[current]:text-ink";
-
 export default async function RankingsPage({ searchParams }: PageProps<"/rankings">) {
   const raw = await searchParams;
   const period = PERIODS.find((p) => p.value === raw.period) ?? PERIODS[1];
@@ -25,7 +22,7 @@ export default async function RankingsPage({ searchParams }: PageProps<"/ranking
       </p>
       <div className="mt-6 mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line pb-3 text-sm">
         <nav aria-label="랭킹 분류" className="flex flex-wrap gap-x-5">
-          <Link href={href(period.value)} aria-current={category ? undefined : "true"} className={tab}>
+          <Link href={href(period.value)} aria-current={category ? undefined : "true"} className="tab">
             전체
           </Link>
           {CATEGORIES.map((c) => (
@@ -33,7 +30,7 @@ export default async function RankingsPage({ searchParams }: PageProps<"/ranking
               key={c.value}
               href={href(period.value, c.value)}
               aria-current={c === category ? "true" : undefined}
-              className={tab}
+              className="tab"
             >
               {c.label}
             </Link>
@@ -45,7 +42,7 @@ export default async function RankingsPage({ searchParams }: PageProps<"/ranking
               key={p.value}
               href={href(p.value, category?.value)}
               aria-current={p === period ? "true" : undefined}
-              className={tab}
+              className="tab"
             >
               {p.label}
             </Link>

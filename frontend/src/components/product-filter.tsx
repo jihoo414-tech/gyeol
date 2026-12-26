@@ -1,7 +1,8 @@
 import Form from "next/form";
 import Link from "next/link";
 import { catalogHref, type Catalog } from "@/lib/catalog";
-import { won, type FilterOptions } from "@/lib/types";
+import { won } from "@/lib/format";
+import type { FilterOptions } from "@/lib/types";
 
 const legend = "mb-3 text-sm font-semibold";
 const choice =

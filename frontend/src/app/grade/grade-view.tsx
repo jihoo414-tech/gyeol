@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { LoadState, useMemberData } from "@/components/member-data";
-import { won, type MyGrade } from "@/lib/types";
+import { won } from "@/lib/format";
+import type { MyGrade } from "@/lib/types";
 
 export function GradeView() {
   const { data, error } = useMemberData<MyGrade>("/api/grade");

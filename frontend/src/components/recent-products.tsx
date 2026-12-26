@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/client-api";
 import { addRecent, clearRecent, useRecentIds } from "@/lib/recent";
 import type { Product } from "@/lib/types";
+import { EmptyList } from "./empty-list";
 import { LoadState } from "./member-data";
 import { ProductGrid } from "./product-card";
 
@@ -39,16 +40,7 @@ function useRecentProducts(limit?: number) {
 export function RecentList() {
   const { products, error } = useRecentProducts();
   if (!products) return <LoadState error={error} />;
-  if (products.length === 0) {
-    return (
-      <div className="py-8">
-        <p className="text-lg">아직 본 상품이 없습니다.</p>
-        <Link href="/products" className="btn mt-6">
-          상품 보러 가기
-        </Link>
-      </div>
-    );
-  }
+  if (products.length === 0) return <EmptyList text="아직 본 상품이 없습니다." />;
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4">
@@ -56,7 +48,7 @@ export function RecentList() {
         <button
           type="button"
           onClick={clearRecent}
-          className="min-h-11 cursor-pointer text-sm underline underline-offset-4 hover:text-cobalt"
+          className="text-btn hover:text-cobalt"
         >
           모두 지우기
         </button>

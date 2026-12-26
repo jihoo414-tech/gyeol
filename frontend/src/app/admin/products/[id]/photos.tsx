@@ -2,11 +2,11 @@
 
 import Image from "next/image";
 import type { ChangeEvent } from "react";
+import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
 import { photoForm } from "@/lib/photo";
 import { imageSrc } from "@/lib/types";
 import { ResultText } from "../../result-text";
-import { useAction } from "../../use-action";
 
 const MAX_PHOTOS = 10;
 

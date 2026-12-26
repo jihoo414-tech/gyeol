@@ -2,53 +2,44 @@
 
 import { useState, type FormEvent } from "react";
 import { AddressFields, addressValues } from "@/components/address-fields";
+import { ErrorText } from "@/components/error-text";
 import { LoadState, useMemberData } from "@/components/member-data";
-import { api, errorMessage } from "@/lib/client-api";
+import { useAction } from "@/components/use-action";
+import { api } from "@/lib/client-api";
 import type { Address } from "@/lib/types";
-
-const textButton = "min-h-11 cursor-pointer text-sm underline underline-offset-4";
 
 export function AddressBook() {
   const { data: addresses, error: loadError, load } = useMemberData<Address[]>("/api/addresses");
   /** 폼을 연 배송지의 id. 새로 추가할 때는 "new"입니다. */
   const [editing, setEditing] = useState<number | "new" | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run, clear } = useAction();
 
   if (!addresses) return <LoadState error={loadError} />;
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-      setEditing(null);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      // 다른 창에서 지운 배송지일 수도 있으니 실패해도 목록을 새로 받습니다.
-      await load();
-      setBusy(false);
-    }
-  }
+  const change = (action: () => Promise<unknown>) =>
+    run(async () => {
+      try {
+        await action();
+        setEditing(null);
+      } finally {
+        // 다른 창에서 지운 배송지일 수도 있으니 실패해도 목록을 새로 받습니다.
+        await load();
+      }
+    });
 
   function open(target: number | "new" | null) {
-    setError("");
+    clear();
     setEditing(target);
   }
 
-  const alert = (error || loadError) && (
-    <p role="alert" className="text-alert">
-      {error || loadError}
-    </p>
-  );
+  const alert = <ErrorText>{error || loadError}</ErrorText>;
 
   const form = (address?: Address) => (
     <form
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const body = addressValues(new FormData(event.currentTarget));
-        void run(() =>
+        void change(() =>
           address ? api(`/api/addresses/${address.id}`, "PUT", body) : api("/api/addresses", "POST", body),
         );
       }}
@@ -61,7 +52,7 @@ export function AddressBook() {
         <button className="btn" disabled={busy}>
           저장하기
         </button>
-        <button type="button" className={textButton} disabled={busy} onClick={() => open(null)}>
+        <button type="button" className="text-btn" disabled={busy} onClick={() => open(null)}>
           취소
         </button>
       </div>
@@ -91,9 +82,9 @@ export function AddressBook() {
                       <button
                         type="button"
                         aria-label={`${address.address} 기본 배송지로 정하기`}
-                        className={`${textButton} hover:text-cobalt`}
+                        className="text-btn hover:text-cobalt"
                         disabled={busy}
-                        onClick={() => run(() => api(`/api/addresses/${address.id}/default`, "PUT"))}
+                        onClick={() => change(() => api(`/api/addresses/${address.id}/default`, "PUT"))}
                       >
                         기본 배송지로 정하기
                       </button>
@@ -101,7 +92,7 @@ export function AddressBook() {
                     <button
                       type="button"
                       aria-label={`${address.address} 수정`}
-                      className={`${textButton} hover:text-cobalt`}
+                      className="text-btn hover:text-cobalt"
                       disabled={busy}
                       onClick={() => open(address.id)}
                     >
@@ -110,11 +101,11 @@ export function AddressBook() {
                     <button
                       type="button"
                       aria-label={`${address.address} 삭제`}
-                      className={`${textButton} text-muted hover:text-alert`}
+                      className="text-btn text-muted hover:text-alert"
                       disabled={busy}
                       onClick={() => {
                         if (window.confirm("배송지를 삭제할까요?")) {
-                          void run(() => api(`/api/addresses/${address.id}`, "DELETE"));
+                          void change(() => api(`/api/addresses/${address.id}`, "DELETE"));
                         }
                       }}
                     >

@@ -1,17 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ErrorText } from "@/components/error-text";
 import { useMemberData } from "@/components/member-data";
-import { api, errorMessage } from "@/lib/client-api";
-import {
-  orderDate,
-  RETURN_REASON,
-  returnStatus,
-  won,
-  type OrderItem,
-  type ProductDetail,
-  type ReturnReason,
-} from "@/lib/types";
+import { useAction } from "@/components/use-action";
+import { api } from "@/lib/client-api";
+import { koreanDateTime, won } from "@/lib/format";
+import { RETURN_REASON, returnStatus, type OrderItem, type ProductDetail, type ReturnReason } from "@/lib/types";
 
 type Kind = "반품" | "교환";
 
@@ -20,9 +15,9 @@ function SizeField({ item }: { item: OrderItem }) {
   const { data, error } = useMemberData<ProductDetail>(`/api/products/${item.productId}`);
   if (error) {
     return (
-      <p role="alert" className="text-sm text-alert">
+      <ErrorText className="text-sm">
         바꿀 사이즈를 불러오지 못했습니다. 판매가 끝난 상품이면 교환 대신 반품을 신청해 주세요.
-      </p>
+      </ErrorText>
     );
   }
   const sizes = data?.options.filter((option) => option.size !== item.size) ?? [];
@@ -61,30 +56,26 @@ export function ItemReturns({
   reload: () => Promise<void>;
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run } = useAction();
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setBusy(true);
-    setError("");
-    try {
-      await api(`/api/orders/${orderId}/returns`, "POST", {
-        orderItemId: item.id,
-        quantity: Number(form.get("quantity")),
-        reason: form.get("reason"),
-        detail: form.get("detail"),
-        // 고를 사이즈가 없을 때 빈 값을 보내야 서버가 반품으로 받지 않고 막습니다.
-        exchangeSize: kind === "교환" ? (form.get("exchangeSize") ?? "") : null,
-      });
-      setKind(null);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      await reload();
-      setBusy(false);
-    }
+    void run(async () => {
+      try {
+        await api(`/api/orders/${orderId}/returns`, "POST", {
+          orderItemId: item.id,
+          quantity: Number(form.get("quantity")),
+          reason: form.get("reason"),
+          detail: form.get("detail"),
+          // 고를 사이즈가 없을 때 빈 값을 보내야 서버가 반품으로 받지 않고 막습니다.
+          exchangeSize: kind === "교환" ? (form.get("exchangeSize") ?? "") : null,
+        });
+        setKind(null);
+      } finally {
+        await reload();
+      }
+    });
   }
 
   return (
@@ -107,18 +98,14 @@ export function ItemReturns({
               {info.revokedPoints > 0 && <p>구매 적립 {won(info.revokedPoints)} 취소</p>}
               {info.rejectReason && <p>거절 사유: {info.rejectReason}</p>}
               <p className="text-muted">
-                {orderDate(info.requestedAt)} 신청
-                {info.processedAt && `, ${orderDate(info.processedAt)} 처리`}
+                {koreanDateTime(info.requestedAt)} 신청
+                {info.processedAt && `, ${koreanDateTime(info.processedAt)} 처리`}
               </p>
             </li>
           ))}
         </ul>
       )}
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-alert">
-          {error}
-        </p>
-      )}
+      <ErrorText className="mt-3 text-sm">{error}</ErrorText>
       {item.returnableQuantity > 0 && !kind && (
         <div className="flex gap-6">
           {(["반품", "교환"] as const).map((value) => (
@@ -127,7 +114,7 @@ export function ItemReturns({
               type="button"
               aria-label={`${item.name} ${value} 신청`}
               onClick={() => setKind(value)}
-              className="min-h-11 cursor-pointer text-sm underline underline-offset-4 hover:text-cobalt"
+              className="text-btn hover:text-cobalt"
             >
               {value} 신청
             </button>

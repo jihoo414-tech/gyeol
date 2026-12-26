@@ -182,8 +182,12 @@ export type AdminReturn = {
   size: string;
 };
 
-/** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
-export type OrderItem = Omit<CartLine, "stock" | "release"> & { returnableQuantity: number; returns: ReturnInfo[] };
+/** onSale이 false면 상품 화면이 없습니다. returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
+export type OrderItem = Omit<CartLine, "stock" | "release"> & {
+  onSale: boolean;
+  returnableQuantity: number;
+  returns: ReturnInfo[];
+};
 
 export type Order = {
   id: number;
@@ -361,12 +365,3 @@ export type StockGroup = {
 };
 
 export type StockReport = { lowStockLimit: number; low: StockGroup; soldOut: StockGroup };
-
-export const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
-
-export const orderDate = (iso: string) =>
-  new Date(iso).toLocaleString("ko-KR", {
-    timeZone: "Asia/Seoul",
-    dateStyle: "long",
-    timeStyle: "short",
-  });

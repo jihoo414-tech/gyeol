@@ -3,10 +3,11 @@
 import { useState, type FormEvent } from "react";
 import { CouponInfo } from "@/components/coupon-info";
 import { LoadState, useMemberData } from "@/components/member-data";
+import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
+import { fromKoreanInput } from "@/lib/format";
 import type { AdminCoupon } from "@/lib/types";
 import { ResultText } from "../result-text";
-import { useAction } from "../use-action";
 
 export function CouponAdmin() {
   const { data: coupons, error, load } = useMemberData<AdminCoupon[]>("/api/admin/coupons");
@@ -29,7 +30,7 @@ export function CouponAdmin() {
         totalQuantity: Number(data.get("totalQuantity")),
         minGrade: data.get("minGrade"),
         // 화면의 다른 날짜와 같이 한국 시간으로 받습니다.
-        expiresAt: new Date(`${data.get("expiresAt")}:00+09:00`).toISOString(),
+        expiresAt: fromKoreanInput(data.get("expiresAt")),
       });
       form.reset();
       setPercent(false);

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import type { FormEvent } from "react";
 import { LoadState, useMemberData } from "@/components/member-data";
+import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
 import type { AdminProductDetail, ProductOption } from "@/lib/types";
 import { ResultText } from "../../result-text";
-import { useAction } from "../../use-action";
 import { ProductFields, readProduct } from "../product-fields";
 import { Photos } from "./photos";
 import { ReleaseEditor } from "./release-editor";

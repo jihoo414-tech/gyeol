@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { EmptyList } from "@/components/empty-list";
 import { GarmentTile } from "@/components/garment";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { useSession } from "@/components/session";
-import { api, errorMessage } from "@/lib/client-api";
-import { orderDate, type RestockAlert } from "@/lib/types";
+import { useAction } from "@/components/use-action";
+import { api } from "@/lib/client-api";
+import { koreanDateTime } from "@/lib/format";
+import type { RestockAlert } from "@/lib/types";
 
 function statusText(alert: RestockAlert) {
   if (!alert.restockedAt) return "재고를 기다리는 중";
@@ -16,8 +19,7 @@ function statusText(alert: RestockAlert) {
 export function AlertList() {
   const { data: alerts, error, load } = useMemberData<RestockAlert[]>("/api/restock-alerts");
   const { refreshAlerts } = useSession();
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
+  const { busy, error: actionError, run } = useAction();
 
   // 화면에는 이번에 새로 온 표시를 남겨 두고, 서버에만 읽었다고 알립니다.
   useEffect(() => {
@@ -29,28 +31,22 @@ export function AlertList() {
       .catch(() => {});
   }, [alerts, refreshAlerts]);
 
-  async function change(optionId: number, method: "PUT" | "DELETE") {
-    setBusy(true);
-    setActionError("");
-    try {
-      await api(`/api/restock-alerts/${optionId}`, method);
-    } catch (e) {
-      setActionError(errorMessage(e));
-    }
-    await load();
-    setBusy(false);
-  }
+  const change = (optionId: number, method: "PUT" | "DELETE") =>
+    run(async () => {
+      try {
+        await api(`/api/restock-alerts/${optionId}`, method);
+      } finally {
+        await load();
+      }
+    });
 
   if (!alerts) return <LoadState error={error} />;
   if (alerts.length === 0) {
     return (
-      <div className="py-8">
-        <p className="text-lg">신청한 재입고 알림이 없습니다.</p>
-        <p className="mt-2 text-muted">상품 화면에서 품절된 사이즈를 고르면 신청할 수 있습니다.</p>
-        <Link href="/products" className="btn mt-6">
-          상품 보러 가기
-        </Link>
-      </div>
+      <EmptyList
+        text="신청한 재입고 알림이 없습니다."
+        hint="상품 화면에서 품절된 사이즈를 고르면 신청할 수 있습니다."
+      />
     );
   }
   return (
@@ -65,14 +61,7 @@ export function AlertList() {
           return (
             <li key={optionId} className="flex items-center gap-4 border-b border-line py-5">
               <Link href={`/products/${product.id}`} className="group flex min-w-0 flex-1 items-center gap-4">
-                <GarmentTile
-                  category={product.category}
-                  color={product.colorHex}
-                  seed={product.id}
-                  imageId={product.imageId}
-                  sizes="80px"
-                  className="aspect-[5/6] w-20 shrink-0"
-                />
+                <GarmentTile product={product} sizes="80px" className="aspect-[5/6] w-20 shrink-0" />
                 <span className="min-w-0">
                   {restockedAt && !alert.read && (
                     <span className="mb-1 inline-block bg-citron px-1.5 text-sm font-semibold">새 알림</span>
@@ -84,7 +73,7 @@ export function AlertList() {
                   <span className={`mt-1 block text-sm ${restockedAt && alert.stock > 0 ? "font-semibold text-cobalt" : "text-muted"}`}>
                     {statusText(alert)}
                   </span>
-                  {restockedAt && <span className="block text-sm text-muted">{orderDate(restockedAt)}</span>}
+                  {restockedAt && <span className="block text-sm text-muted">{koreanDateTime(restockedAt)}</span>}
                 </span>
               </Link>
               <span className="flex shrink-0 flex-col items-end text-sm">

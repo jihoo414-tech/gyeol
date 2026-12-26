@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ErrorText } from "@/components/error-text";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
-import { orderDate, POINT_TYPE, won, type PointHistory, type Points } from "@/lib/types";
+import { koreanDateTime, won } from "@/lib/format";
+import { POINT_TYPE, type PointHistory, type Points } from "@/lib/types";
 
 const link = "underline underline-offset-4 hover:text-cobalt";
 
@@ -46,11 +48,7 @@ export function PointList() {
         </Link>
         에 따라 달라집니다.
       </p>
-      {error && (
-        <p role="alert" className="mt-4 text-alert">
-          {error}
-        </p>
-      )}
+      <ErrorText className="mt-4">{error}</ErrorText>
       {data.history.totalItems === 0 ? (
         <p className="py-10 text-muted">아직 적립금 내역이 없습니다.</p>
       ) : (
@@ -60,7 +58,7 @@ export function PointList() {
               <div>
                 <p>{POINT_TYPE[item.type]}</p>
                 <p className="text-sm text-muted">
-                  {orderDate(item.createdAt)}, <Source item={item} />
+                  {koreanDateTime(item.createdAt)}, <Source item={item} />
                 </p>
               </div>
               <strong className={`shrink-0 tabular-nums ${item.amount > 0 ? "text-cobalt" : ""}`}>
