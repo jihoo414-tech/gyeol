@@ -389,6 +389,22 @@ export type RestockAlert = {
   read: boolean;
 };
 
+/** 쿠폰까지 써서 하나를 살 때의 가격. received가 false면 쿠폰부터 받아야 합니다. */
+export type BestPrice = { price: number; couponName: string | null; received: boolean };
+
+/** price는 지금 가격입니다. reachedAt과 reachedPrice가 null이면 아직 기다리는 중입니다. */
+export type PriceAlert = {
+  optionId: number;
+  product: Product;
+  size: string;
+  stock: number;
+  targetPrice: number;
+  price: BestPrice;
+  reachedAt: string | null;
+  reachedPrice: number | null;
+  read: boolean;
+};
+
 export type Coupon = {
   id: number;
   name: string;

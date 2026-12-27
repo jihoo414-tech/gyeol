@@ -83,9 +83,13 @@ public class Coupon {
         totalQuantity = issuedQuantity;
     }
 
+    boolean isUsableFor(long orderPrice) {
+        return orderPrice >= minOrderPrice;
+    }
+
     /** 할인 금액(원). 정률은 10원 미만을 버리고, 주문 금액보다 많이 깎지 않습니다. */
     long discountFor(long orderPrice) {
-        if (orderPrice < minOrderPrice) {
+        if (!isUsableFor(orderPrice)) {
             throw ApiException.conflict("%,d원 이상 주문할 때 쓸 수 있는 쿠폰입니다.".formatted(minOrderPrice));
         }
         long discount = discountType == DiscountType.FIXED
