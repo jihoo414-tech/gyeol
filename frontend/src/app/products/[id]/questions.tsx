@@ -97,7 +97,7 @@ export function Questions({ productId }: { productId: number }) {
           </label>
           <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" name="secret" className="size-5 accent-cobalt" />
-            비밀글로 쓰기 (나와 관리자만 볼 수 있습니다)
+            비밀글로 쓰기 (나와 브랜드 담당자, 관리자만 볼 수 있습니다)
           </label>
           <div className="mt-4 flex items-center gap-4">
             <button className="btn" disabled={busy}>

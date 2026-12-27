@@ -6,7 +6,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import lombok.*;
 
-/** 상품 문의. 답변은 하나만 달리고 관리자가 고칠 수 있습니다. */
+/** 상품 문의. 답변은 하나만 달리고 관리자와 브랜드 담당자가 고칠 수 있습니다. */
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -27,7 +27,7 @@ public class Question {
     @Column(nullable = false, length = 1000)
     private String content;
 
-    /** true면 쓴 사람과 관리자만 내용과 답변을 볼 수 있습니다. */
+    /** true면 쓴 사람, 관리자, 그 상품의 브랜드 담당자만 내용과 답변을 볼 수 있습니다. */
     @Column(nullable = false)
     private boolean secret;
 

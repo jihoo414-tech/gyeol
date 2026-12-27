@@ -115,7 +115,9 @@ test("초대받은 담당자가 자기 브랜드의 상품을 팔고 배송과 �
   await admin.goto("/admin/brands");
   await admin.getByLabel("브랜드 찾기").fill(brand);
   await admin.getByRole("button", { name: "찾기" }).click();
-  await admin.getByRole("button", { name: "김하나 담당 해제" }).click();
+  // 검색 결과가 나오기 전에는 다른 브랜드의 담당자도 보이므로 이 브랜드의 목록에서 누릅니다.
+  const managers = admin.getByRole("list", { name: `${brand} 담당자` });
+  await managers.getByRole("button", { name: "김하나 담당 해제" }).click();
   await expect(admin.getByText("담당자가 없습니다.")).toBeVisible();
   await partner.reload();
   await expect(partner.getByText("브랜드 담당자만 볼 수 있는 화면입니다.")).toBeVisible();

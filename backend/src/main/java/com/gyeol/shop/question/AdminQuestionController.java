@@ -27,7 +27,7 @@ public class AdminQuestionController {
     public PageResponse<QuestionService.ProductQuestion> list(@AuthenticationPrincipal LoginMember admin,
                                                               @RequestParam(required = false) Boolean answered,
                                                               @RequestParam(defaultValue = "0") int page) {
-        return questionService.listAll(admin, answered, page);
+        return questionService.listAll(admin, null, answered, page);
     }
 
     @PutMapping("/{id}/answer")

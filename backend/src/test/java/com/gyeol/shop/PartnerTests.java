@@ -23,6 +23,7 @@ import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
 import com.gyeol.shop.product.ProductApproval;
 import com.gyeol.shop.product.SubCategory;
+import com.gyeol.shop.question.QuestionService;
 import com.gyeol.shop.sales.SalesService;
 import java.time.LocalDate;
 import java.util.List;
@@ -55,6 +56,7 @@ class PartnerTests {
     @Autowired OrderService orderService;
     @Autowired ReturnService returnService;
     @Autowired SalesService salesService;
+    @Autowired QuestionService questionService;
     @Autowired JdbcTemplate jdbc;
 
     /** 담당자가 있는 브랜드와 그 브랜드의 상품 하나 */
@@ -168,6 +170,7 @@ class PartnerTests {
         shipAll(orderId);
         Long returnId = requestReturn(buyer, orderId, other);
         Long shipmentId = orderService.listShipments(other.brandId(), null, 0).items().getFirst().id();
+        Long questionId = questionService.ask(buyer.getId(), other.productId(), "문의", true);
         Long optionId = productService.get(other.productId()).options().getFirst().id();
         String product = "/api/partner/products/" + other.productId();
         String release = "{\"opensAt\":\"2099-01-01T00:00:00Z\",\"limitPerMember\":1}";
@@ -185,7 +188,8 @@ class PartnerTests {
                 post("/api/partner/options/" + optionId + "/stock").content("{\"change\":1}"),
                 put("/api/partner/shipments/" + shipmentId + "/status").content("{\"status\":\"PREPARING\"}"),
                 post("/api/partner/returns/" + returnId + "/complete"),
-                post("/api/partner/returns/" + returnId + "/reject").content("{\"reason\":\"거절\"}"));
+                post("/api/partner/returns/" + returnId + "/reject").content("{\"reason\":\"거절\"}"),
+                put("/api/partner/questions/" + questionId + "/answer").content("{\"answer\":\"답변\"}"));
         for (var request : requests) {
             mvc.perform(request.contentType(MediaType.APPLICATION_JSON).with(user(shop.manager())).with(csrf()))
                     .andExpect(status().isNotFound());
@@ -194,13 +198,45 @@ class PartnerTests {
                 .andExpect(status().isNotFound());
         assertThat(productService.get(other.productId()).onSale()).isTrue();
 
-        for (String list : List.of("shipments", "returns")) {
+        for (String list : List.of("shipments", "returns", "questions")) {
             mvc.perform(get("/api/partner/" + list).with(user(shop.manager())))
                     .andExpect(jsonPath("$.totalItems").value(0));
             mvc.perform(get("/api/partner/" + list).with(user(other.manager())))
                     .andExpect(jsonPath("$.totalItems").value(1));
             mvc.perform(get("/api/partner/" + list).with(user(buyer))).andExpect(status().isForbidden());
         }
+    }
+
+    @Test
+    void 담당자는_자기_상품의_비밀글까지_보고_답한다() throws Exception {
+        Shop shop = shop();
+        Shop other = shop();
+        LoginMember asker = member();
+        Long id = questionService.ask(asker.getId(), shop.productId(), "제 키에 맞을까요?", true);
+        String answer = "/api/partner/questions/" + id + "/answer";
+        String onProduct = "/api/products/" + shop.productId() + "/questions";
+
+        mvc.perform(get("/api/partner/questions").param("answered", "false").with(user(shop.manager())))
+                .andExpect(jsonPath("$.items[0].question.content").value("제 키에 맞을까요?"));
+        mvc.perform(json(put(answer), asker, "{\"answer\":\"답변\"}")).andExpect(status().isForbidden());
+        mvc.perform(json(put(answer), shop.manager(), "{\"answer\":\" \"}")).andExpect(status().isBadRequest());
+        mvc.perform(json(put(answer), shop.manager(), "{\"answer\":\"M을 권합니다.\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/partner/questions").param("answered", "false").with(user(shop.manager())))
+                .andExpect(jsonPath("$.totalItems").value(0));
+
+        // 상품 상세에서도 담당자와 쓴 사람은 비밀글을 읽고, 다른 브랜드 담당자는 읽지 못합니다.
+        for (LoginMember reader : List.of(shop.manager(), asker)) {
+            mvc.perform(get(onProduct).with(user(reader)))
+                    .andExpect(jsonPath("$.items[0].answer").value("M을 권합니다."));
+        }
+        mvc.perform(get(onProduct).with(user(other.manager())))
+                .andExpect(jsonPath("$.items[0].content").isEmpty())
+                .andExpect(jsonPath("$.items[0].answer").isEmpty());
+
+        partnerService.removeManager(shop.brandId(), shop.manager().getId());
+        mvc.perform(json(put(answer), shop.manager(), "{\"answer\":\"고침\"}")).andExpect(status().isForbidden());
+        mvc.perform(get(onProduct).with(user(shop.manager()))).andExpect(jsonPath("$.items[0].content").isEmpty());
     }
 
     @Test
