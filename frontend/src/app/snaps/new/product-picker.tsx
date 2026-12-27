@@ -25,7 +25,7 @@ export function ProductPicker({ products, onChange }: { products: Product[]; onC
   }
 
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className="font-semibold">
         사진 속 상품 ({products.length}/{MAX_PRODUCTS})
       </legend>

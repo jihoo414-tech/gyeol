@@ -18,7 +18,7 @@ export default async function BrandsPage() {
               href={`/brands/${brand.id}`}
               className="flex min-h-20 items-center justify-between gap-4 py-4 hover:text-cobalt"
             >
-              <span className="min-w-0 font-display text-2xl font-bold break-words">{brand.name}</span>
+              <span className="min-w-0 font-display text-2xl font-bold">{brand.name}</span>
               <span className="shrink-0 text-sm text-muted">상품 {brand.productCount}개</span>
             </Link>
           </li>

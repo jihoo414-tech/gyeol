@@ -108,7 +108,7 @@ function Summary({ report: { from, to, summary, returns } }: { report: SalesRepo
         <p className="text-sm text-muted">
           {from === to ? from : `${from} ~ ${to}`} 순매출
         </p>
-        <p className="mt-1 text-5xl font-semibold">{won(summary.netSales)}</p>
+        <p className="mt-1 text-4xl font-semibold sm:text-5xl">{won(summary.netSales)}</p>
         <dl className="mt-8 flex flex-wrap gap-x-10 gap-y-5">
           <Stat label="주문" value={`${summary.orderCount.toLocaleString("ko-KR")}건`} note="취소한 주문 제외" />
           <Stat
