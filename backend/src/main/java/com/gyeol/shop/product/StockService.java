@@ -1,9 +1,8 @@
 package com.gyeol.shop.product;
 
-import com.gyeol.shop.restock.RestockAlertRepository;
-import java.time.Instant;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StockService {
 
     private final ProductOptionRepository optionRepository;
-    private final RestockAlertRepository restockAlertRepository;
+    private final ApplicationEventPublisher events;
 
     /** quantities는 옵션 id별로 되돌릴 수량입니다. 부르는 쪽 트랜잭션에 묶여 함께 저장되거나 취소됩니다. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -24,6 +23,6 @@ public class StockService {
         }
         optionRepository.findAllForUpdate(quantities.keySet())
                 .forEach(option -> option.increaseStock(quantities.get(option.getId())));
-        restockAlertRepository.markRestocked(quantities.keySet(), Instant.now());
+        events.publishEvent(new OptionsReplenished(quantities.keySet()));
     }
 }

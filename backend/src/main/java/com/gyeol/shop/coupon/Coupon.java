@@ -1,7 +1,7 @@
 package com.gyeol.shop.coupon;
 
 import com.gyeol.shop.common.ApiException;
-import com.gyeol.shop.grade.MemberGrade;
+import com.gyeol.shop.member.MemberGrade;
 import jakarta.persistence.*;
 import java.time.Instant;
 import lombok.*;

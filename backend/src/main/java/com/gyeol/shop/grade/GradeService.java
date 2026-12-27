@@ -1,5 +1,7 @@
 package com.gyeol.shop.grade;
 
+import com.gyeol.shop.member.GradeReader;
+import com.gyeol.shop.member.MemberGrade;
 import com.gyeol.shop.order.OrderRepository;
 import com.gyeol.shop.order.OrderReturnRepository;
 import java.time.Instant;
@@ -17,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-public class GradeService {
+public class GradeService implements GradeReader {
 
     private static final int PERIOD_MONTHS = 6;
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
@@ -35,6 +37,7 @@ public class GradeService {
     public record GradeResponse(MemberGrade grade, long purchasePrice, int periodMonths, List<Tier> tiers) {
     }
 
+    @Override
     @Transactional(readOnly = true)
     public MemberGrade gradeOf(Long memberId) {
         return MemberGrade.of(purchasePrice(memberId));

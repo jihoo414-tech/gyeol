@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ public class ReturnService {
     private final ProductRepository productRepository;
     private final StockService stockService;
     private final PointService pointService;
+    private final ApplicationEventPublisher events;
 
     public record ReturnResponse(Long id, ReturnStatus status, int quantity, ReturnReason reason, String detail,
                                  String exchangeSize, long refundPrice, long refundPoints, long revokedPoints,
@@ -89,14 +91,15 @@ public class ReturnService {
         }
     }
 
-    /** 쓴 적립금은 돌려주고, 쌓인 구매 적립과 리뷰 적립은 되돌립니다. */
+    /** 쓴 적립금은 돌려주고, 쌓인 구매 적립은 되돌립니다. 리뷰 적립은 이벤트를 받은 리뷰 모듈이 되돌립니다. */
     private void returnPoints(OrderReturn orderReturn) {
         OrderItem item = orderReturn.getOrderItem();
         Order order = item.getOrder();
         Long memberId = order.getMember().getId();
         pointService.changeByOrder(memberId, PointType.ORDER_REFUND, orderReturn.getRefundPoints(), order.getId());
         pointService.changeByOrder(memberId, PointType.ORDER_REVOKE, -order.revokePoints(orderReturn), order.getId());
-        pointService.syncReviewReward(memberId, item.getProductId());
+        // 리뷰 모듈이 회원 행을 잠그므로, 상품 행을 바꾸기 전에 내야 잠그는 순서가 지켜집니다.
+        events.publishEvent(new ProductReturned(memberId, item.getProductId()));
     }
 
     /** 교환을 거절하면 신청할 때 잡아 둔 재고를 풀어 줍니다. */

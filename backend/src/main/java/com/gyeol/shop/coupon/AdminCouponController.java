@@ -2,7 +2,7 @@ package com.gyeol.shop.coupon;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.coupon.CouponService.CouponInfo;
-import com.gyeol.shop.grade.MemberGrade;
+import com.gyeol.shop.member.MemberGrade;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;

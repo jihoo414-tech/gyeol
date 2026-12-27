@@ -1,4 +1,4 @@
-package com.gyeol.shop.grade;
+package com.gyeol.shop.member;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ public enum MemberGrade {
     /** 결제 금액에서 적립하는 비율(%) */
     private final int pointRate;
 
-    static MemberGrade of(long purchasePrice) {
+    public static MemberGrade of(long purchasePrice) {
         MemberGrade result = BRONZE;
         for (MemberGrade grade : values()) {
             if (purchasePrice >= grade.minPurchasePrice) {

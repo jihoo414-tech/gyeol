@@ -7,7 +7,6 @@ import com.gyeol.shop.member.Member;
 import com.gyeol.shop.member.MemberRepository;
 import com.gyeol.shop.order.OrderRepository;
 import com.gyeol.shop.order.OrderStatus;
-import com.gyeol.shop.point.PointService;
 import com.gyeol.shop.product.ProductRepository;
 import java.time.Instant;
 import java.util.List;
@@ -33,7 +32,7 @@ public class ReviewService {
     private final OrderRepository orderRepository;
     private final MemberRepository memberRepository;
     private final ImageService imageService;
-    private final PointService pointService;
+    private final ReviewRewardService rewardService;
 
     public record ReviewResponse(Long id, int rating, String content, String author, Instant createdAt,
                                  List<String> imageIds) {
@@ -84,7 +83,7 @@ public class ReviewService {
         try {
             Long id = reviewRepository.saveAndFlush(new Review(productRepository.getReferenceById(productId),
                     member, rating, content)).getId();
-            pointService.syncReviewReward(memberId, productId);
+            rewardService.sync(memberId, productId);
             return id;
         } catch (DataIntegrityViolationException e) {
             // 등록 버튼을 두 번 눌러 동시에 들어온 경우 유니크 제약이 막아 줍니다.
@@ -104,7 +103,7 @@ public class ReviewService {
         reviewRepository.delete(review);
         reviewRepository.flush();
         imageIds.forEach(imageService::delete);
-        pointService.syncReviewReward(memberId, review.getProduct().getId());
+        rewardService.sync(memberId, review.getProduct().getId());
     }
 
     public String addImage(Long memberId, Long reviewId, MultipartFile file) {
