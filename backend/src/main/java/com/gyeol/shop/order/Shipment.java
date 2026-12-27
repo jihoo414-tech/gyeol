@@ -16,11 +16,13 @@ import lombok.*;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(uniqueConstraints = @UniqueConstraint(columnNames = {"order_id", "brand_id"}),
-        indexes = @Index(name = "idx_shipment_brand_status", columnList = "brand_id, status"))
+        indexes = {
+                @Index(name = "idx_shipment_brand_status", columnList = "brand_id, status"),
+                @Index(name = "idx_shipment_delivered_at", columnList = "deliveredAt")})
 public class Shipment {
 
     /** 배송이 끝난 뒤 반품과 교환을 신청할 수 있는 기간 */
-    static final Duration RETURN_PERIOD = Duration.ofDays(7);
+    public static final Duration RETURN_PERIOD = Duration.ofDays(7);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -42,6 +44,10 @@ public class Shipment {
     /** 배송이 끝나지 않았으면 null입니다. */
     private Instant deliveredAt;
 
+    /** 주문할 때의 판매 수수료율(%). 브랜드의 수수료율을 나중에 바꿔도 그대로입니다. */
+    @Column(nullable = false)
+    private int commissionRate;
+
     @OneToMany(mappedBy = "shipment")
     @OrderBy("id")
     private List<OrderItem> items = new ArrayList<>();
@@ -50,6 +56,7 @@ public class Shipment {
         this.order = order;
         this.brand = brand;
         this.status = OrderStatus.PAID;
+        this.commissionRate = brand.getCommissionRate();
     }
 
     void changeStatus(OrderStatus next, Instant now) {

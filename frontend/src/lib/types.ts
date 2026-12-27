@@ -238,6 +238,7 @@ export type BrandShipment = {
 export type BrandPartners = {
   id: number;
   name: string;
+  commissionRate: number;
   productCount: number;
   managers: { memberId: number; name: string; email: string }[];
   inviteExpiresAt: string | null;
@@ -443,6 +444,42 @@ export type SalesReport = {
     returned: number;
     amount: number;
   }[];
+};
+
+/** sales - refunded - commission = payout. sales는 쿠폰 할인과 적립금을 빼기 전 판매가 합계입니다. */
+export type SettlementAmount = {
+  orderCount: number;
+  sales: number;
+  refunded: number;
+  commission: number;
+  payout: number;
+};
+
+/** month는 YYYY-MM이고, closed가 false면 아직 끝나지 않은 달입니다. */
+export type MonthlySettlement = {
+  month: string;
+  closed: boolean;
+  total: SettlementAmount;
+  brands: { brandId: number; brand: string; amount: SettlementAmount }[];
+};
+
+/** commissionRate는 지금 수수료율이고 lines의 것은 주문할 때의 수수료율입니다. pending은 아직 확정하지 않은 모든 주문입니다. */
+export type BrandSettlement = {
+  month: string;
+  closed: boolean;
+  brand: string;
+  commissionRate: number;
+  amount: SettlementAmount;
+  pending: SettlementAmount;
+  lines: Page<{
+    orderId: number;
+    confirmedAt: string;
+    commissionRate: number;
+    sales: number;
+    refunded: number;
+    commission: number;
+    payout: number;
+  }>;
 };
 
 export type StockGroup = {

@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { ErrorText } from "@/components/error-text";
 import { useManageArea } from "@/components/manage-area";
 import { LoadState, useMemberData } from "@/components/member-data";
-import { won } from "@/lib/format";
+import { minusWon, won } from "@/lib/format";
 import type { SalesReport } from "@/lib/types";
 import { SalesChart } from "./sales-chart";
 import { StockAlert } from "./stock-alert";
@@ -21,8 +21,6 @@ const PRESETS = [
 function koreanDate(daysAgo = 0) {
   return new Date(Date.now() + 9 * 3_600_000 - daysAgo * 86_400_000).toISOString().slice(0, 10);
 }
-
-const minus = (value: number) => won(value === 0 ? 0 : -value);
 
 const presetRange = (days: number) => ({ from: koreanDate(days - 1), to: koreanDate() });
 
@@ -94,11 +92,11 @@ function Summary({ report: { from, to, summary, returns } }: { report: SalesRepo
     ...(partner
       ? []
       : [
-          { label: "쿠폰 할인", value: minus(summary.couponDiscount) },
-          { label: "적립금 사용", value: minus(summary.usedPoints) },
+          { label: "쿠폰 할인", value: minusWon(summary.couponDiscount) },
+          { label: "적립금 사용", value: minusWon(summary.usedPoints) },
           { label: "결제 금액", value: won(summary.paid), total: true },
         ]),
-    { label: partner ? "반품한 상품" : "반품 환불", value: minus(summary.refunded) },
+    { label: partner ? "반품한 상품" : "반품 환불", value: minusWon(summary.refunded) },
     { label: "순매출", value: won(summary.netSales), total: true },
   ];
   const returnRate = returns.delivered === 0 ? "-" : `${((returns.returned / returns.delivered) * 100).toFixed(1)}%`;
