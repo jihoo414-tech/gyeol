@@ -133,3 +133,12 @@ test("신고된 스냅을 관리자가 숨기면 올린 사람만 본다", async
   await expect(visitor.getByText(content)).toBeVisible();
   await visitor.close();
 });
+
+test("휴대전화에서 스냅에 연결할 상품을 골라도 화면이 옆으로 밀리지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signUp(page, "/snaps/new?productId=1");
+  await page.getByLabel("연결할 상품 찾기").fill("백팩");
+  await page.getByRole("button", { name: "찾기" }).click();
+  await expect(page.getByRole("list", { name: "찾은 상품" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});

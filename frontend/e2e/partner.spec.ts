@@ -119,8 +119,11 @@ test("초대받은 담당자가 자기 브랜드의 상품을 팔고 배송과 �
   const managers = admin.getByRole("list", { name: `${brand} 담당자` });
   await managers.getByRole("button", { name: "김하나 담당 해제" }).click();
   await expect(admin.getByText("담당자가 없습니다.")).toBeVisible();
-  await partner.reload();
-  await expect(partner.getByText("브랜드 담당자만 볼 수 있는 화면입니다.")).toBeVisible();
+  // 새로고침하지 않고 전에 본 화면으로 돌아가도 고객 정보가 남아 있지 않아야 합니다.
+  await menu.getByRole("link", { name: "주문" }).click();
+  await expect(partner.getByText("브랜드 담당자만 볼 수 있는 화면입니다.").filter({ visible: true })).toBeVisible();
+  await expect(partner.getByText("서울시 테스트로 1").filter({ visible: true })).toHaveCount(0);
+  await expect(partner.getByRole("banner").getByRole("link", { name: "브랜드 관리" })).toHaveCount(0);
   await admin.close();
   await partner.close();
 });

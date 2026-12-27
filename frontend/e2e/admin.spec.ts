@@ -230,3 +230,24 @@ test("배송이 끝난 상품을 다른 사이즈로 교환한다", async ({ pag
   await page.getByRole("link", { name: "주문 내역 보기" }).click();
   await expect(page.getByRole("main").getByRole("link", { name: /배송 완료, 교환 완료/ })).toBeVisible();
 });
+
+test("띄어쓰기 없는 긴 이름의 상품이 있어도 휴대전화 화면이 옆으로 밀리지 않는다", async ({ page }) => {
+  const word = `띄어쓰기없이계속이어지는아주긴이름${randomUUID().slice(0, 8)}`;
+  await signInAsAdmin(page, "/admin/products/new");
+  await page.getByLabel("브랜드", { exact: true }).fill(word);
+  await page.getByLabel("상품 이름").fill(word + word);
+  await page.getByLabel("정가(원)").fill("30000");
+  await page.getByLabel("설명").fill(word + word);
+  await page.getByLabel("사이즈", { exact: true }).fill("FREE");
+  await page.getByLabel("재고", { exact: true }).fill("1");
+  await page.getByRole("button", { name: "등록하기" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: word })).toBeVisible();
+  const id = page.url().split("/").pop();
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const path of [`/admin/products/${id}`, `/products/${id}`, `/products?q=${encodeURIComponent(word)}`, "/brands"]) {
+    await page.goto(path);
+    await expect(page.getByRole("main").getByText(word).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(360);
+  }
+});

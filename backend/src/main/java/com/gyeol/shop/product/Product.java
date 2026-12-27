@@ -60,6 +60,7 @@ public class Product {
     @Column(nullable = false)
     private long salesCount;
 
+    /** 신상품순의 기준. 승인이 필요한 상품은 등록한 때가 아니라 승인받아 팔기 시작한 때입니다. */
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -140,6 +141,8 @@ public class Product {
         requirePending();
         approval = ProductApproval.APPROVED;
         onSale = true;
+        // 승인을 오래 기다린 상품도 신상품 앞쪽에 나오게 합니다.
+        createdAt = Instant.now();
     }
 
     void rejectApproval(String reason) {

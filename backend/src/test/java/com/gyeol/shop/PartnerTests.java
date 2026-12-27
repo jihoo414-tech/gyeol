@@ -268,8 +268,11 @@ class PartnerTests {
 
         mvc.perform(json(post(mine + "/request-approval"), shop.manager(), "")).andExpect(status().isNoContent());
         assertThat(productService.get(id).rejectReason()).isNull();
+        // 승인을 기다리는 사이 다른 상품이 나와도, 승인하면 신상품 맨 앞에 옵니다.
+        shop();
         mvc.perform(json(post(url + "/approve"), admin, "")).andExpect(status().isNoContent());
         mvc.perform(get("/api/products/" + id)).andExpect(status().isOk());
+        mvc.perform(get("/api/products").param("sort", "NEWEST")).andExpect(jsonPath("$.items[0].id").value(id));
         // 한 번 승인받으면 담당자가 판매를 멈추고 다시 시작할 수 있습니다.
         for (String onSale : List.of("false", "true")) {
             mvc.perform(json(put(mine + "/on-sale"), shop.manager(), "{\"onSale\":" + onSale + "}"))
