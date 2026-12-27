@@ -59,13 +59,16 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
         Integer getMax();
     }
 
-    /** 관리자 화면용. 판매를 중지한 상품도 찾습니다. */
+    /** 관리 화면용. 판매를 중지한 상품도 찾습니다. brandId가 null이면 모든 브랜드에서 찾습니다. */
     @EntityGraph(attributePaths = "brand")
     @Query("""
             select p from Product p
-            where lower(p.name) like :pattern escape '!' or lower(p.brand.name) like :pattern escape '!'
+            where (lower(p.name) like :pattern escape '!' or lower(p.brand.name) like :pattern escape '!')
+              and (:brandId is null or p.brand.id = :brandId)
             """)
-    Page<Product> searchAll(String pattern, Pageable pageable);
+    Page<Product> searchAll(String pattern, Long brandId, Pageable pageable);
+
+    boolean existsByIdAndBrandId(Long id, Long brandId);
 
     @EntityGraph(attributePaths = {"brand", "options"})
     Optional<Product> findWithDetailsById(Long id);

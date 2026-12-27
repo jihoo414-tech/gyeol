@@ -50,6 +50,7 @@ class AdminTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
+    @Autowired TestShipping shipping;
     @Autowired CouponService couponService;
     @Autowired CouponRepository couponRepository;
     @Autowired ReviewService reviewService;
@@ -99,7 +100,7 @@ class AdminTests {
 
         mvc.perform(get("/api/products").param("q", name))
                 .andExpect(jsonPath("$.items[0].salePrice").value(18000));
-        Long id = productService.list(name, 0).items().getFirst().product().id();
+        Long id = productService.list(null, name, 0).items().getFirst().product().id();
         mvc.perform(json(put("/api/admin/products/" + id), admin, info.formatted(name, 50)))
                 .andExpect(status().isNoContent());
         // 10원 미만은 버리므로 정가가 낮으면 할인한 판매가가 0원이 됩니다.
@@ -243,7 +244,7 @@ class AdminTests {
         LoginMember buyer = member();
         Long productId = product(5);
         Long id = buy(buyer, productId);
-        String url = "/api/admin/orders/" + id + "/status";
+        String url = "/api/admin/shipments/" + orderService.get(buyer.getId(), id).shipments().getFirst().id() + "/status";
 
         mvc.perform(json(put(url), buyer, "{\"status\":\"PREPARING\"}")).andExpect(status().isForbidden());
         mvc.perform(json(put(url), admin, "{\"status\":\"SHIPPING\"}")).andExpect(status().isConflict());
@@ -261,7 +262,7 @@ class AdminTests {
         mvc.perform(get("/api/admin/orders").param("status", "DELIVERED").with(user(admin)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(id));
         assertThat(orderService.listAll(OrderStatus.SHIPPING, 0).items()).noneMatch(o -> o.id().equals(id));
-        mvc.perform(json(put("/api/admin/orders/999999/status"), admin, "{\"status\":\"PREPARING\"}"))
+        mvc.perform(json(put("/api/admin/shipments/999999/status"), admin, "{\"status\":\"PREPARING\"}"))
                 .andExpect(status().isNotFound());
     }
 
@@ -270,10 +271,10 @@ class AdminTests {
         LoginMember buyer = member();
         Long productId = product(5);
         Long id = buy(buyer, productId);
-        orderService.changeStatus(id, OrderStatus.PREPARING);
+        shipping.changeStatus(id, OrderStatus.PREPARING);
         orderService.cancel(buyer.getId(), id);
         assertThat(productService.get(productId).options().getFirst().stock()).isEqualTo(5);
-        assertThatThrownBy(() -> orderService.changeStatus(id, OrderStatus.SHIPPING))
+        assertThatThrownBy(() -> shipping.changeStatus(id, OrderStatus.SHIPPING))
                 .isInstanceOf(ApiException.class);
     }
 
@@ -285,9 +286,9 @@ class AdminTests {
             for (int i = 0; i < 10; i++) {
                 int before = productService.get(productId).options().getFirst().stock();
                 Long id = buy(buyer, productId);
-                orderService.changeStatus(id, OrderStatus.PREPARING);
+                shipping.changeStatus(id, OrderStatus.PREPARING);
                 var start = new CyclicBarrier(2);
-                var ship = pool.submit(() -> succeeds(start, () -> orderService.changeStatus(id, OrderStatus.SHIPPING)));
+                var ship = pool.submit(() -> succeeds(start, () -> shipping.changeStatus(id, OrderStatus.SHIPPING)));
                 var cancel = pool.submit(() -> succeeds(start, () -> orderService.cancel(buyer.getId(), id)));
 
                 assertThat(ship.get()).isNotEqualTo(cancel.get());

@@ -14,12 +14,12 @@ public class AdminSalesController {
 
     @GetMapping
     public SalesService.SalesReport report(@RequestParam LocalDate from, @RequestParam LocalDate to) {
-        return salesService.report(from, to);
+        return salesService.report(from, to, null);
     }
 
     /** 기간과 관계없이 지금 재고입니다. */
     @GetMapping("/stock")
     public SalesService.StockReport stock() {
-        return salesService.stock();
+        return salesService.stock(null);
     }
 }

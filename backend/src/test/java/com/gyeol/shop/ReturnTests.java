@@ -55,6 +55,7 @@ class ReturnTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
+    @Autowired TestShipping shipping;
     @Autowired ReturnService returnService;
     @Autowired CouponService couponService;
     @Autowired CouponRepository couponRepository;
@@ -84,7 +85,7 @@ class ReturnTests {
 
         mvc.perform(get("/api/orders/" + orderId).with(user(buyer)))
                 .andExpect(jsonPath("$.status").value("DELIVERED"))
-                .andExpect(jsonPath("$.returnableUntil").isNotEmpty())
+                .andExpect(jsonPath("$.shipments[0].returnableUntil").isNotEmpty())
                 .andExpect(jsonPath("$.items[0].returnableQuantity").value(1))
                 .andExpect(jsonPath("$.items[0].returns[0].status").value("REQUESTED"))
                 .andExpect(jsonPath("$.items[0].returns[0].refundPrice").value(10000));
@@ -98,7 +99,7 @@ class ReturnTests {
         Long orderId = order(buyer, null, product(10000, 5), 1);
         deliver(orderId);
         Long itemId = line(buyer, orderId).id();
-        jdbc.update("update orders set delivered_at = delivered_at - interval 7 day where id = ?", orderId);
+        jdbc.update("update shipment set delivered_at = delivered_at - interval 7 day where order_id = ?", orderId);
 
         assertThat(line(buyer, orderId).returnableQuantity()).isZero();
         assertThatThrownBy(() -> request(buyer, orderId, itemId, 1, ReturnReason.SIZE))
@@ -363,7 +364,7 @@ class ReturnTests {
 
     private void deliver(Long orderId) {
         for (var next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED)) {
-            orderService.changeStatus(orderId, next);
+            shipping.changeStatus(orderId, next);
         }
     }
 

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { ErrorText } from "@/components/error-text";
 import { FilterButtons } from "@/components/filter-buttons";
+import { useManageArea } from "@/components/manage-area";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { useAction } from "@/components/use-action";
@@ -29,11 +30,12 @@ const refundText = (info: ReturnInfo) =>
   won(info.refundPrice) + (info.refundPoints > 0 ? `과 적립금 ${won(info.refundPoints)}` : "");
 
 export function ReturnAdmin() {
+  const area = useManageArea();
   const [status, setStatus] = useState<ReturnStatus | "">("REQUESTED");
   const [page, setPage] = useState(0);
   const [rejecting, setRejecting] = useState<number | null>(null);
   const params = new URLSearchParams({ page: String(page), ...(status && { status }) });
-  const { data, error, load } = useMemberData<Page<AdminReturn>>(`/api/admin/returns?${params}`);
+  const { data, error, load } = useMemberData<Page<AdminReturn>>(`/api${area}/returns?${params}`);
   const { busy, result, run } = useAction();
 
   const process = (path: string, done: string, body?: unknown) =>
@@ -54,13 +56,13 @@ export function ReturnAdmin() {
         ? `${refundText(info)}을 환불하고 반품을 완료합니다.`
         : `${info.exchangeSize} 사이즈 ${info.quantity}개를 보내고 교환을 완료합니다.`;
     if (!window.confirm(`상품을 돌려받았나요? ${action}`)) return;
-    void process(`/api/admin/returns/${info.id}/complete`, `${returnKind(info)} ${info.id}번을 완료했습니다.`);
+    void process(`/api${area}/returns/${info.id}/complete`, `${returnKind(info)} ${info.id}번을 완료했습니다.`);
   }
 
   function reject(event: FormEvent<HTMLFormElement>, info: ReturnInfo) {
     event.preventDefault();
     const reason = new FormData(event.currentTarget).get("reason");
-    void process(`/api/admin/returns/${info.id}/reject`, `${returnKind(info)} ${info.id}번을 거절했습니다.`, { reason });
+    void process(`/api${area}/returns/${info.id}/reject`, `${returnKind(info)} ${info.id}번을 거절했습니다.`, { reason });
   }
 
   return (

@@ -1,14 +1,21 @@
+"use client";
+
+import { useManageArea } from "@/components/manage-area";
 import { CATEGORIES, SUB_CATEGORIES, type AdminProductDetail } from "@/lib/types";
 
 /** 등록과 수정 화면이 함께 쓰는 입력 칸 */
 export function ProductFields({ detail }: { detail?: AdminProductDetail }) {
+  const area = useManageArea();
   const product = detail?.product;
   return (
     <div className="grid gap-5 sm:grid-cols-2">
-      <label className="block">
-        브랜드
-        <input name="brand" required maxLength={50} defaultValue={product?.brand} className="field" />
-      </label>
+      {/* 담당자의 상품은 서버가 맡은 브랜드로 정합니다. */}
+      {area === "/admin" && (
+        <label className="block">
+          브랜드
+          <input name="brand" required maxLength={50} defaultValue={product?.brand} className="field" />
+        </label>
+      )}
       <label className="block">
         상품 이름
         <input name="name" required maxLength={100} defaultValue={product?.name} className="field" />

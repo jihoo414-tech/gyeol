@@ -24,7 +24,7 @@ public class AdminReturnController {
     @GetMapping
     public PageResponse<ReturnService.AdminReturnResponse> list(@RequestParam(required = false) ReturnStatus status,
                                                                 @RequestParam(defaultValue = "0") int page) {
-        return returnService.listAll(status, page);
+        return returnService.list(null, status, page);
     }
 
     @PostMapping("/{id}/complete")

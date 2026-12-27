@@ -22,7 +22,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("""
             select count(i) > 0 from OrderItem i
             where i.order.member.id = :memberId and i.productId = :productId
-              and i.order.status = OrderStatus.DELIVERED and i.returnedQuantity < i.quantity
+              and i.shipment.status = OrderStatus.DELIVERED and i.returnedQuantity < i.quantity
             """)
     boolean keepsDelivered(Long memberId, Long productId);
 

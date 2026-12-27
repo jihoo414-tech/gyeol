@@ -97,7 +97,11 @@ public class ReturnService {
         Order order = item.getOrder();
         Long memberId = order.getMember().getId();
         pointService.changeByOrder(memberId, PointType.ORDER_REFUND, orderReturn.getRefundPoints(), order.getId());
-        pointService.changeByOrder(memberId, PointType.ORDER_REVOKE, -order.revokePoints(orderReturn), order.getId());
+        long revoked = order.revokePoints(orderReturn);
+        // 다른 브랜드의 배송이 남았으면 구매 적립을 아직 쌓지 않았으므로, 배송이 모두 끝날 때 빼고 쌓습니다.
+        if (order.getStatus() == OrderStatus.DELIVERED) {
+            pointService.changeByOrder(memberId, PointType.ORDER_REVOKE, -revoked, order.getId());
+        }
         // 리뷰 모듈이 회원 행을 잠그므로, 상품 행을 바꾸기 전에 내야 잠그는 순서가 지켜집니다.
         events.publishEvent(new ProductReturned(memberId, item.getProductId()));
     }
@@ -112,13 +116,22 @@ public class ReturnService {
         }
     }
 
+    /** 브랜드 담당자가 신청을 처리하기 전에 부릅니다. 주문한 상품의 브랜드는 바뀌지 않으므로 잠그지 않아도 됩니다. */
     @Transactional(readOnly = true)
-    public PageResponse<AdminReturnResponse> listAll(ReturnStatus status, int page) {
+    public void requireBrand(Long returnId, Long brandId) {
+        if (!returnRepository.existsInBrand(returnId, brandId)) {
+            throw notFound();
+        }
+    }
+
+    /** brandId가 null이면 모든 브랜드의 신청입니다. */
+    @Transactional(readOnly = true)
+    public PageResponse<AdminReturnResponse> list(Long brandId, ReturnStatus status, int page) {
         if (page < 0) {
             throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
         }
         var pageable = PageRequest.of(page, ADMIN_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
-        return PageResponse.from(returnRepository.findAllByStatus(status, pageable).map(AdminReturnResponse::from));
+        return PageResponse.from(returnRepository.findAllByStatus(status, brandId, pageable).map(AdminReturnResponse::from));
     }
 
     /** 주문 뒤에 없어진 옵션은 되돌릴 재고가 없으므로 넘어갑니다. */
@@ -132,6 +145,10 @@ public class ReturnService {
         return returnRepository.findOrderId(returnId)
                 .flatMap(orderRepository::findForUpdate)
                 .flatMap(order -> returnRepository.findById(returnId))
-                .orElseThrow(() -> ApiException.notFound("신청을 찾을 수 없습니다."));
+                .orElseThrow(ReturnService::notFound);
+    }
+
+    private static ApiException notFound() {
+        return ApiException.notFound("신청을 찾을 수 없습니다.");
     }
 }

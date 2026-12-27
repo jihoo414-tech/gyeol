@@ -46,14 +46,22 @@ FROM (SELECT n, at, CASE WHEN n % 100 < 7 THEN 'CANCELED'
       FROM (SELECT n, UTC_TIMESTAMP(6) - INTERVAL (200000 - n) * 157 SECOND AS at FROM seq) t) o;
 
 -- 주문마다 상품 1~3개이고, 번호가 작은 상품이 훨씬 많이 팔립니다.
+CREATE TABLE seed_item AS
+SELECT o.n AS order_id, 1 + CRC32(CONCAT('quantity', o.n, '-', k.n)) % 2 AS quantity,
+       1 + FLOOR(POW(CRC32(CONCAT('item', o.n, '-', k.n)) / 4294967296, 3) * 20000) AS product_id
+FROM seq o JOIN seq k ON k.n <= 1 + o.n % 3;
+
+INSERT INTO shipment (order_id, brand_id, status, delivered_at)
+SELECT DISTINCT o.id, p.brand_id, o.status, o.delivered_at
+FROM seed_item i JOIN orders o ON o.id = i.order_id JOIN product p ON p.id = i.product_id
+ORDER BY o.id;
+
 INSERT INTO order_item (brand_name, category, color_hex, product_id, product_name, quantity, size_name, unit_price, order_id,
-                        returned_quantity)
+                        shipment_id, returned_quantity)
 SELECT b.name, p.category, p.color_hex, p.id, p.name, i.quantity, IF(p.category = 'PANTS', '30', IF(p.category = 'SHOES', '260', 'M')),
-       p.sale_price, i.order_id, 0
-FROM (SELECT o.n AS order_id, 1 + CRC32(CONCAT('quantity', o.n, '-', k.n)) % 2 AS quantity,
-             1 + FLOOR(POW(CRC32(CONCAT('item', o.n, '-', k.n)) / 4294967296, 3) * 20000) AS product_id
-      FROM seq o JOIN seq k ON k.n <= 1 + o.n % 3) i
-JOIN product p ON p.id = i.product_id JOIN brand b ON b.id = p.brand_id
+       p.sale_price, i.order_id, s.id, 0
+FROM seed_item i JOIN product p ON p.id = i.product_id JOIN brand b ON b.id = p.brand_id
+JOIN shipment s ON s.order_id = i.order_id AND s.brand_id = p.brand_id
 ORDER BY i.order_id;
 
 UPDATE orders o JOIN (SELECT order_id, SUM(unit_price * quantity) AS price FROM order_item GROUP BY order_id) i
@@ -72,5 +80,5 @@ SELECT '부하 테스트용 리뷰입니다. 사이즈가 잘 맞고 색도 사�
        1 + CRC32(CONCAT('rating', i.id)) % 5, o.member_id, i.product_id
 FROM order_item i JOIN orders o ON o.id = i.order_id WHERE o.status = 'DELIVERED' AND i.id % 4 = 0;
 
-DROP TABLE seq;
-ANALYZE TABLE brand, product, product_option, member, orders, order_item, order_return, review;
+DROP TABLE seq, seed_item;
+ANALYZE TABLE brand, product, product_option, member, orders, shipment, order_item, order_return, review;

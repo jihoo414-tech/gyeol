@@ -45,6 +45,7 @@ class GradeTests {
     @Autowired MemberService memberService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
+    @Autowired TestShipping shipping;
     @Autowired ReturnService returnService;
     @Autowired CouponService couponService;
     @Autowired CouponRepository couponRepository;
@@ -179,7 +180,7 @@ class GradeTests {
 
     private void deliver(Long orderId) {
         for (var next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED)) {
-            orderService.changeStatus(orderId, next);
+            shipping.changeStatus(orderId, next);
         }
     }
 

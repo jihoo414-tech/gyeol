@@ -1,6 +1,9 @@
 package com.gyeol.shop.order;
 
-/** PAID → PREPARING → SHIPPING → DELIVERED 순서로만 바뀌고, 배송을 시작하기 전까지 취소할 수 있습니다. */
+/**
+ * PAID → PREPARING → SHIPPING → DELIVERED 순서로만 바뀌고, 배송을 시작하기 전까지 취소할 수 있습니다.
+ * 적은 순서로 가장 늦은 배송을 찾으므로 바꾸지 마세요.
+ */
 public enum OrderStatus {
     /** 모의 결제 완료 */
     PAID,

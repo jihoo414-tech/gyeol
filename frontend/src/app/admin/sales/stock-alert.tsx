@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useManageArea } from "@/components/manage-area";
 import { LoadState, useMemberData } from "@/components/member-data";
 import type { StockGroup, StockReport } from "@/lib/types";
 
 export function StockAlert() {
-  const { data, error } = useMemberData<StockReport>("/api/admin/sales/stock");
+  const area = useManageArea();
+  const { data, error } = useMemberData<StockReport>(`/api${area}/sales/stock`);
   return (
     <section aria-labelledby="stock-alert" className="mt-14">
       <h2 id="stock-alert" className="text-xl font-semibold">
@@ -29,6 +31,7 @@ export function StockAlert() {
 }
 
 function StockList({ title, group, empty }: { title: string; group: StockGroup; empty: string }) {
+  const area = useManageArea();
   const hidden = group.total - group.options.length;
   return (
     <div>
@@ -42,7 +45,7 @@ function StockList({ title, group, empty }: { title: string; group: StockGroup; 
           {group.options.map((option) => (
             <li key={`${option.productId}-${option.size}`} className="border-b border-line">
               <Link
-                href={`/admin/products/${option.productId}`}
+                href={`${area}/products/${option.productId}`}
                 className="flex items-center justify-between gap-4 py-3 hover:text-cobalt"
               >
                 <span className="min-w-0">

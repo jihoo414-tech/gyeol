@@ -103,7 +103,10 @@ export type BrandDetail = { id: number; name: string; categories: Category[] };
 
 export type Page<T> = { items: T[]; page: number; totalPages: number; totalItems: number };
 
-export type Member = { id: number; email: string; name: string; role: "USER" | "ADMIN" };
+export type ManagedBrand = { id: number; name: string };
+
+/** brand는 맡은 브랜드입니다. 브랜드 담당자가 아니면 null입니다. */
+export type Member = { id: number; email: string; name: string; role: "USER" | "ADMIN"; brand: ManagedBrand | null };
 
 /** onSale이 false면 판매를 멈춘 상품이라 상품 화면이 없고, stock은 0입니다. */
 export type CartLine = {
@@ -189,12 +192,17 @@ export type AdminReturn = {
 
 /** onSale이 false면 상품 화면이 없습니다. returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
 export type OrderItem = Omit<CartLine, "stock" | "release"> & {
+  shipmentId: number;
   returnableQuantity: number;
   returns: ReturnInfo[];
 };
 
+/** 한 주문에서 같은 브랜드가 함께 보내는 상품 묶음. returnableUntil은 배송이 끝나지 않았으면 null입니다. */
+export type Shipment = { id: number; brand: string; status: OrderStatus; returnableUntil: string | null };
+
 export type Order = {
   id: number;
+  /** 가장 늦은 배송의 상태 */
   status: OrderStatus;
   receiverName: string;
   phone: string;
@@ -203,11 +211,34 @@ export type Order = {
   discountPrice: number;
   couponName: string | null;
   usedPoints: number;
-  /** 배송이 끝나면 쌓이는 적립금 */
+  /** 배송이 모두 끝나면 쌓이는 적립금 */
   rewardPoints: number;
   orderedAt: string;
-  returnableUntil: string | null;
+  cancelable: boolean;
+  shipments: Shipment[];
   items: OrderItem[];
+};
+
+/** 브랜드 담당자가 보는 주문. 자기 브랜드의 상품만 있고, productAmount는 할인을 빼기 전 금액입니다. */
+export type BrandShipment = {
+  id: number;
+  orderId: number;
+  status: OrderStatus;
+  receiverName: string;
+  phone: string;
+  address: string;
+  orderedAt: string;
+  productAmount: number;
+  items: { name: string; size: string; quantity: number }[];
+};
+
+/** 관리자가 보는 브랜드와 담당자. inviteExpiresAt은 지금 쓸 수 있는 초대가 없으면 null입니다. */
+export type BrandPartners = {
+  id: number;
+  name: string;
+  productCount: number;
+  managers: { memberId: number; name: string; email: string }[];
+  inviteExpiresAt: string | null;
 };
 
 export type Review = {

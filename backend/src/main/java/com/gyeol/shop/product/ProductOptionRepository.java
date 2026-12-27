@@ -17,4 +17,6 @@ public interface ProductOptionRepository extends JpaRepository<ProductOption, Lo
 
     @Query("select o.id from ProductOption o where o.product.id = :productId and o.size = :size")
     Optional<Long> findIdByProductAndSize(Long productId, String size);
+
+    boolean existsByIdAndProductBrandId(Long id, Long brandId);
 }

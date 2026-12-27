@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ErrorText } from "@/components/error-text";
+import { useManageArea } from "@/components/manage-area";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { won } from "@/lib/format";
 import type { SalesReport } from "@/lib/types";
@@ -26,8 +27,9 @@ const minus = (value: number) => won(value === 0 ? 0 : -value);
 const presetRange = (days: number) => ({ from: koreanDate(days - 1), to: koreanDate() });
 
 export function SalesDashboard() {
+  const area = useManageArea();
   const [range, setRange] = useState(() => presetRange(30));
-  const { data, error } = useMemberData<SalesReport>(`/api/admin/sales?${new URLSearchParams(range)}`);
+  const { data, error } = useMemberData<SalesReport>(`/api${area}/sales?${new URLSearchParams(range)}`);
   const loading = !error && data !== undefined && (data.from !== range.from || data.to !== range.to);
 
   function applyRange(event: FormEvent<HTMLFormElement>) {
@@ -85,12 +87,18 @@ export function SalesDashboard() {
 }
 
 function Summary({ report: { from, to, summary, returns } }: { report: SalesReport }) {
+  // 브랜드 매출에서는 쿠폰 할인과 적립금을 상점이 부담하는 것으로 보고 빼지 않습니다.
+  const partner = useManageArea() === "/partner";
   const steps = [
     { label: "상품 금액", value: won(summary.productAmount) },
-    { label: "쿠폰 할인", value: minus(summary.couponDiscount) },
-    { label: "적립금 사용", value: minus(summary.usedPoints) },
-    { label: "결제 금액", value: won(summary.paid), total: true },
-    { label: "반품 환불", value: minus(summary.refunded) },
+    ...(partner
+      ? []
+      : [
+          { label: "쿠폰 할인", value: minus(summary.couponDiscount) },
+          { label: "적립금 사용", value: minus(summary.usedPoints) },
+          { label: "결제 금액", value: won(summary.paid), total: true },
+        ]),
+    { label: partner ? "반품한 상품" : "반품 환불", value: minus(summary.refunded) },
     { label: "순매출", value: won(summary.netSales), total: true },
   ];
   const returnRate = returns.delivered === 0 ? "-" : `${((returns.returned / returns.delivered) * 100).toFixed(1)}%`;
@@ -131,6 +139,7 @@ function Summary({ report: { from, to, summary, returns } }: { report: SalesRepo
         <p className="mt-3 text-sm text-muted">
           주문한 날을 기준으로 셉니다. 취소한 주문은 넣지 않고, 반품은 완료되면 주문한 날의 매출에서 뺍니다. 교환은
           매출과 반품률에 영향을 주지 않습니다.
+          {partner && " 고객이 쓴 쿠폰과 적립금은 빼지 않습니다."}
         </p>
       </div>
     </section>
@@ -148,6 +157,7 @@ function Stat({ label, value, note }: { label: string; value: string; note: stri
 }
 
 function TopProducts({ products }: { products: SalesReport["topProducts"] }) {
+  const area = useManageArea();
   return (
     <section aria-labelledby="top-products" className="mt-12">
       <h2 id="top-products" className="text-xl font-semibold">
@@ -175,7 +185,7 @@ function TopProducts({ products }: { products: SalesReport["topProducts"] }) {
                   <tr key={product.productId} className="border-b border-line">
                     <td className="py-3 pr-4">
                       <span className="block text-sm text-muted">{product.brand}</span>
-                      <Link href={`/admin/products/${product.productId}`} className="hover:text-cobalt">
+                      <Link href={`${area}/products/${product.productId}`} className="hover:text-cobalt">
                         {product.name}
                       </Link>
                     </td>
