@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Garment } from "@/components/garment";
 import { GridPlaceholder, ProductGrid } from "@/components/product-card";
 import { RecentShelf } from "@/components/recent-products";
+import { RecommendedShelf } from "@/components/recommended-products";
 import { getProducts } from "@/lib/server-api";
 
 async function Shelf({ sort, size }: { sort: string; size: string }) {
@@ -35,6 +36,7 @@ export default function Home() {
         </div>
       </section>
       <div className="mx-auto max-w-6xl px-4">
+        <RecommendedShelf />
         <section className="pt-16">
           <div className="mb-6 flex items-baseline justify-between">
             <h2 className="font-display text-2xl font-bold">많이 팔린 옷</h2>
