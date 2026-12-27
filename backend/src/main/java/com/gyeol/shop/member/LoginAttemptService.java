@@ -1,8 +1,6 @@
 package com.gyeol.shop.member;
 
-import com.gyeol.shop.common.ApiException;
 import java.util.concurrent.TimeUnit;
-import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -13,15 +11,15 @@ import org.springframework.transaction.annotation.Transactional;
  * 접속 주소(IP)는 앞단 서버 구성에 따라 위조할 수 있어 기준으로 쓰지 않습니다.
  */
 @Service
-@RequiredArgsConstructor
 public class LoginAttemptService {
 
     static final int MAX_ATTEMPTS = 10;
     static final int WINDOW_MINUTES = 15;
 
-    private final JdbcClient jdbcClient;
+    private final AttemptCounter counter;
 
-    private record Attempt(int attempts, long secondsLeft) {
+    LoginAttemptService(JdbcClient jdbcClient) {
+        counter = new AttemptCounter(jdbcClient, "login_attempt", MAX_ATTEMPTS, WINDOW_MINUTES);
     }
 
     /**
@@ -30,36 +28,16 @@ public class LoginAttemptService {
      */
     @Transactional
     public void start(String email) {
-        String normalized = MemberService.normalize(email);
-        // MySQL은 앞에서부터 차례로 대입하므로 attempts를 먼저 정해야 바뀌기 전의 started_at을 봅니다.
-        jdbcClient.sql("""
-                        insert into login_attempt (email, attempts, started_at) values (:email, 1, utc_timestamp(6))
-                        on duplicate key update
-                          attempts = if(started_at <= utc_timestamp(6) - interval :minutes minute, 1, attempts + 1),
-                          started_at = if(started_at <= utc_timestamp(6) - interval :minutes minute,
-                                          utc_timestamp(6), started_at)""")
-                .param("email", normalized).param("minutes", WINDOW_MINUTES).update();
-        Attempt attempt = jdbcClient.sql("""
-                        select attempts,
-                               timestampdiff(second, utc_timestamp(6), started_at + interval :minutes minute) seconds_left
-                        from login_attempt where email = :email""")
-                .param("email", normalized).param("minutes", WINDOW_MINUTES).query(Attempt.class).single();
-        if (attempt.attempts() > MAX_ATTEMPTS) {
-            // 여기서 되돌려져도 횟수는 한도에 머물러 있어 다음 시도도 막힙니다.
-            throw ApiException.tooManyRequests("로그인을 여러 번 시도해 잠시 막았습니다. %d분 뒤에 다시 시도해 주세요."
-                    .formatted(attempt.secondsLeft() / 60 + 1));
-        }
+        counter.add(email, "로그인을 여러 번 시도해 잠시 막았습니다.");
     }
 
-    /** 로그인에 성공하면 처음부터 다시 셉니다. */
+    /** 로그인에 성공하거나 비밀번호를 바꾸면 처음부터 다시 셉니다. */
     public void clear(String email) {
-        jdbcClient.sql("delete from login_attempt where email = :email")
-                .param("email", MemberService.normalize(email)).update();
+        counter.clear(email);
     }
 
     @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
     void deleteExpired() {
-        jdbcClient.sql("delete from login_attempt where started_at <= utc_timestamp(6) - interval :minutes minute")
-                .param("minutes", WINDOW_MINUTES).update();
+        counter.deleteExpired();
     }
 }

@@ -36,13 +36,16 @@ public interface PriceAlertRepository extends JpaRepository<PriceAlert, Long> {
               and (p.release.opensAt is null or p.release.opensAt <= :now)""")
     List<Candidate> findCandidates(Instant now);
 
-    record Waiting(Long id, Long memberId, String email, int targetPrice, String size, Long productId,
+    /** emailVerified가 false면 남의 주소일 수 있어 메일은 보내지 않고 사이트 안에서만 알립니다. */
+    record Waiting(Long id, Long memberId, String email, boolean emailVerified, int targetPrice, String size, Long productId,
                    String productName, String brand, int salePrice) {
     }
 
     @Query("""
             select new com.gyeol.shop.pricealert.PriceAlertRepository$Waiting(
-                a.id, a.member.id, a.member.email, a.targetPrice, o.size, p.id, p.name, p.brand.name, p.salePrice)
+                a.id, a.member.id, a.member.email,
+                case when a.member.emailVerifiedAt is null then false else true end,
+                a.targetPrice, o.size, p.id, p.name, p.brand.name, p.salePrice)
             from PriceAlert a join a.option o join o.product p
             where a.member.id in :memberIds and a.reachedAt is null and o.stock > 0 and p.onSale
               and (p.release.opensAt is null or p.release.opensAt <= :now)

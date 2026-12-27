@@ -16,6 +16,8 @@ public class TestBackendApplication {
 			.run(Stream.concat(Stream.of(args), Stream.of(
 				// 임시 DB로 켜는 개발용 서버에만 쓰는 관리자 계정입니다.
 				"--app.admin.email=admin@example.com", "--app.admin.password=admin-pass-1",
+				// 가입할 때마다 인증번호를 기다리므로 메일을 더 자주 보냅니다.
+				"--app.mail.poll-interval=500ms",
 				// 희망 가격 알림을 바로 확인할 수 있게 자주 계산합니다.
 				"--app.price-alert.check-interval=2s")).toArray(String[]::new));
 	}

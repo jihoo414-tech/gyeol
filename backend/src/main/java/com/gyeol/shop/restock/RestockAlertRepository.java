@@ -40,12 +40,16 @@ public interface RestockAlertRepository extends JpaRepository<RestockAlert, Long
     record MailTarget(Long optionId, String size, Long productId, String productName, String brand, String email) {
     }
 
-    /** markRestocked와 같은 트랜잭션에서 같은 시각을 넘기면, 방금 재입고로 바꾼 신청만 찾습니다. */
+    /**
+     * markRestocked와 같은 트랜잭션에서 같은 시각을 넘기면, 방금 재입고로 바꾼 신청만 찾습니다.
+     * 남의 주소로 메일이 가지 않게 이메일을 인증한 회원만 찾습니다.
+     */
     @Query("""
             select new com.gyeol.shop.restock.RestockAlertRepository$MailTarget(
                 o.id, o.size, p.id, p.name, p.brand.name, a.member.email)
             from RestockAlert a join a.option o join o.product p
-            where o.id in :optionIds and a.restockedAt = :now order by a.id""")
+            where o.id in :optionIds and a.restockedAt = :now and a.member.emailVerifiedAt is not null
+            order by a.id""")
     List<MailTarget> findMailTargets(Collection<Long> optionIds, Instant now);
 
     @Modifying
