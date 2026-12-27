@@ -93,7 +93,8 @@ class SalesDayService {
                                sum(i.unit_price * (i.quantity - i.returned_quantity)),
                                sum(case when s.status = 'DELIVERED' then i.quantity else 0 end)
                         from orders o join order_item i on i.order_id = o.id join shipment s on s.id = i.shipment_id
-                        where o.ordered_at >= :from and o.ordered_at < :until and o.status <> 'CANCELED'
+                        where o.ordered_at >= :from and o.ordered_at < :until
+                          and o.status not in ('CANCELED', 'PAYMENT_PENDING', 'PAYMENT_FAILED')
                         group by i.product_id""")
                 .param("day", day).param("from", utc(from)).param("until", utc(until)).update();
     }

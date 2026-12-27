@@ -137,6 +137,8 @@ export type CartLine = {
 export type Address = { id: number; receiverName: string; phone: string; address: string; isDefault: boolean };
 
 export const ORDER_STATUS = {
+  PAYMENT_PENDING: "결제 확인 중",
+  PAYMENT_FAILED: "결제 실패",
   PAID: "결제 완료",
   PREPARING: "배송 준비 중",
   SHIPPING: "배송 중",
@@ -146,8 +148,42 @@ export const ORDER_STATUS = {
 
 export type OrderStatus = keyof typeof ORDER_STATUS;
 
-/** 취소를 뺀 진행 순서 */
+/** 결제한 뒤의 진행 순서 */
 export const SHIPPING_STEPS: OrderStatus[] = ["PAID", "PREPARING", "SHIPPING", "DELIVERED"];
+
+/** 결제창에서 돌아온 결제의 상태. message는 결제하지 못한 이유입니다. */
+export type PaymentState = {
+  status: "READY" | "CONFIRMING" | "PAID" | "FAILED";
+  orderId: number | null;
+  message: string | null;
+};
+
+export const REFUND_STATUS = {
+  FAILED: "실패",
+  PENDING: "처리 중",
+  DONE: "완료",
+} as const;
+
+export type RefundStatus = keyof typeof REFUND_STATUS;
+
+export type Refund = {
+  id: number;
+  orderId: number;
+  amount: number;
+  reason: string;
+  status: RefundStatus;
+  attempts: number;
+  nextAttemptAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+};
+
+/** 주문의 결제 수단과 환불. 모의로 주문했으면 method가 null입니다. */
+export type OrderPayment = {
+  method: string | null;
+  refunds: Pick<Refund, "amount" | "reason" | "status" | "finishedAt">[];
+};
 
 /** 반품과 교환이 함께 쓰는 처리 상태 */
 export const RETURN_STATUS = {

@@ -171,7 +171,7 @@ public class SettlementService {
                 .param("returnDays", Shipment.RETURN_PERIOD.toDays()).param("brandId", brandId);
     }
 
-    /** 취소하지 않았고 확정하지도 않은 주문. 반품을 신청만 한 상품은 아직 팔린 것으로 셉니다. */
+    /** 결제했고, 취소하거나 확정하지 않은 주문. 반품을 신청만 한 상품은 아직 팔린 것으로 셉니다. */
     private Amount pending(Long brandId, Instant now) {
         return jdbcClient.sql("""
                         select null brand_id, null brand, count(*) order_count, coalesce(sum(a.sales), 0) sales,
@@ -179,7 +179,7 @@ public class SettlementService {
                         from (
                             %s
                             from shipment s join order_item i on i.shipment_id = s.id
-                            where s.brand_id = :brandId and s.status <> 'CANCELED'
+                            where s.brand_id = :brandId and s.status not in ('CANCELED', 'PAYMENT_PENDING', 'PAYMENT_FAILED')
                               and (s.status <> 'DELIVERED' or s.delivered_at >= :now - interval :returnDays day
                                 or exists (select 1 from order_item ri join order_return r on r.order_item_id = ri.id
                                            where ri.shipment_id = s.id and r.status = 'REQUESTED'))

@@ -2,6 +2,7 @@ package com.gyeol.shop.order;
 
 import com.gyeol.shop.cart.CartItem;
 import com.gyeol.shop.cart.CartItemRepository;
+import com.gyeol.shop.cart.CartService;
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.coupon.MemberCouponRepository;
@@ -16,8 +17,10 @@ import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
 import com.gyeol.shop.product.StockService;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -30,6 +33,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 @Service
 @RequiredArgsConstructor
@@ -43,6 +47,7 @@ public class OrderService {
     private final ProductOptionRepository optionRepository;
     private final ProductRepository productRepository;
     private final StockService stockService;
+    private final CartService cartService;
     private final MemberRepository memberRepository;
     private final MemberCouponRepository memberCouponRepository;
     private final PointService pointService;
@@ -103,6 +108,50 @@ public class OrderService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long place(Long memberId, Set<Long> cartItemIds, String receiverName, String phone, String address,
                       Long memberCouponId, long usedPoints, Long expectedPrice) {
+        Order order = create(OrderStatus.PAID, memberId, cartItemIds, receiverName, phone, address, memberCouponId,
+                usedPoints, expectedPrice);
+        events.publishEvent(new OrderPlaced(order.getId(), order.getTotalPrice()));
+        return order.getId();
+    }
+
+    /** 결제 승인을 받기 전에 재고, 쿠폰, 적립금을 먼저 잡아 둡니다. 승인 결과는 completePayment나 failPayment로 알립니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Long placePending(Long memberId, OrderController.OrderRequest request) {
+        return create(OrderStatus.PAYMENT_PENDING, memberId, request.cartItemIds(), request.receiverName(),
+                request.phone(), request.address(), request.memberCouponId(), request.points(),
+                request.expectedPrice()).getId();
+    }
+
+    /** 지금 주문할 수 있는지 끝까지 해 보고 모두 되돌립니다. 결제창을 열기 전에 안 되는 이유를 알려 줄 때 씁니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void check(Long memberId, OrderController.OrderRequest request) {
+        placePending(memberId, request);
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void completePayment(Long orderId) {
+        Order order = orderRepository.findForUpdate(orderId).orElseThrow(OrderService::notFound);
+        order.completePayment();
+        // 저장해 둔 매출 합계는 그저께까지라서 늦게 확인된 결제만 다시 세면 됩니다. 주문마다 알리면 같은 날짜 행을 서로 기다립니다.
+        if (order.getOrderedAt().isBefore(Instant.now().minus(Duration.ofDays(1)))) {
+            events.publishEvent(new OrderSalesChanged(order.getOrderedAt()));
+        }
+        events.publishEvent(new OrderPlaced(orderId, order.getTotalPrice()));
+    }
+
+    /** 결제하지 못한 주문이 잡아 둔 것을 모두 되돌리고, 다시 주문할 수 있게 장바구니도 채웁니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void failPayment(Long orderId) {
+        Order order = orderRepository.findForUpdate(orderId).orElseThrow(OrderService::notFound);
+        order.failPayment();
+        var quantities = optionQuantities(order);
+        cartService.putBack(order.getMember().getId(), quantities);
+        release(order, quantities);
+    }
+
+    private Order create(OrderStatus status, Long memberId, Set<Long> cartItemIds, String receiverName, String phone,
+                         String address, Long memberCouponId, long usedPoints, Long expectedPrice) {
         List<CartItem> cartItems = cartItemRepository.findAllForUpdate(memberId, cartItemIds);
         if (cartItems.size() != cartItemIds.size()) {
             throw ApiException.conflict("장바구니가 변경되었습니다. 다시 확인해 주세요.");
@@ -113,7 +162,7 @@ public class OrderService {
         var options = optionRepository.findAllForUpdate(quantities.keySet()).stream()
                 .collect(Collectors.toMap(ProductOption::getId, Function.identity(), (a, b) -> a, TreeMap::new));
 
-        Order order = new Order(memberRepository.getReferenceById(memberId),
+        Order order = new Order(memberRepository.getReferenceById(memberId), status,
                 receiverName.strip(), phone.strip(), address.strip());
         var soldByProduct = new TreeMap<Long, Integer>();
         options.forEach((id, option) -> {
@@ -141,8 +190,7 @@ public class OrderService {
         pointService.changeByOrder(memberId, PointType.ORDER_USE, -usedPoints, order.getId());
         cartItemRepository.deleteAll(cartItems);
         soldByProduct.forEach(productRepository::changeSalesCount);
-        events.publishEvent(new OrderPlaced(order.getId(), order.getTotalPrice()));
-        return order.getId();
+        return order;
     }
 
     private void requireRelease(Long memberId, Product product, int quantity, Instant orderedAt) {
@@ -165,19 +213,29 @@ public class OrderService {
     public void cancel(Long memberId, Long orderId) {
         Order order = orderRepository.findForUpdate(orderId, memberId).orElseThrow(OrderService::notFound);
         order.cancel();
+        release(order, optionQuantities(order));
+        events.publishEvent(new OrderSalesChanged(order.getOrderedAt()));
+        if (order.getTotalPrice() > 0) {
+            events.publishEvent(new OrderRefunded(orderId, order.getTotalPrice(), "주문 취소"));
+        }
+    }
 
+    /** 옵션 번호별 주문 수량. 주문 뒤에 없어진 옵션은 되돌릴 재고가 없으므로 넘어갑니다. */
+    private TreeMap<Long, Integer> optionQuantities(Order order) {
         var quantities = new TreeMap<Long, Integer>();
-        var soldByProduct = new TreeMap<Long, Integer>();
         for (OrderItem item : order.getItems()) {
-            // 주문 뒤에 없어진 옵션은 되돌릴 재고가 없으므로 넘어갑니다.
             optionRepository.findIdByProductAndSize(item.getProductId(), item.getSize())
                     .ifPresent(id -> quantities.put(id, item.getQuantity()));
-            soldByProduct.merge(item.getProductId(), item.getQuantity(), Integer::sum);
         }
+        return quantities;
+    }
+
+    private void release(Order order, Map<Long, Integer> quantities) {
+        var soldByProduct = new TreeMap<Long, Integer>();
+        order.getItems().forEach(i -> soldByProduct.merge(i.getProductId(), i.getQuantity(), Integer::sum));
         stockService.restore(quantities);
-        pointService.changeByOrder(memberId, PointType.ORDER_REFUND, order.getUsedPoints(), orderId);
+        pointService.changeByOrder(order.getMember().getId(), PointType.ORDER_REFUND, order.getUsedPoints(), order.getId());
         soldByProduct.forEach((id, quantity) -> productRepository.changeSalesCount(id, -quantity));
-        events.publishEvent(new OrderSalesChanged(order.getOrderedAt()));
     }
 
     @Transactional(readOnly = true)
@@ -189,6 +247,13 @@ public class OrderService {
     public OrderResponse get(Long memberId, Long orderId) {
         Order order = orderRepository.findByIdAndMemberId(orderId, memberId).orElseThrow(OrderService::notFound);
         return toResponses(List.of(order)).getFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public void requireOwner(Long memberId, Long orderId) {
+        if (!orderRepository.existsByIdAndMemberId(orderId, memberId)) {
+            throw notFound();
+        }
     }
 
     @Transactional(readOnly = true)

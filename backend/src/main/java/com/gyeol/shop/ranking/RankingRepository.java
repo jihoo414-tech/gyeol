@@ -24,7 +24,8 @@ public interface RankingRepository extends Repository<Product, Long> {
             select new com.gyeol.shop.ranking.RankingRepository$SoldProduct(p.id, s.sold)
             from (select i.productId as productId, sum(i.quantity - i.returnedQuantity) as sold
                   from OrderItem i
-                  where i.order.orderedAt >= :since and i.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED
+                  where i.order.orderedAt >= :since
+                    and i.order.status not in (OrderStatus.CANCELED, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_FAILED)
                   group by i.productId) s
             join Product p on p.id = s.productId
             where s.sold > 0 and p.onSale and (:category is null or p.category = :category)

@@ -55,7 +55,7 @@ public class Shipment {
     Shipment(Order order, Brand brand) {
         this.order = order;
         this.brand = brand;
-        this.status = OrderStatus.PAID;
+        this.status = order.getStatus();
         this.commissionRate = brand.getCommissionRate();
     }
 
@@ -64,10 +64,6 @@ public class Shipment {
         if (next == OrderStatus.DELIVERED) {
             deliveredAt = now;
         }
-    }
-
-    void cancel() {
-        status = OrderStatus.CANCELED;
     }
 
     /** 배송이 끝나지 않았으면 null입니다. */

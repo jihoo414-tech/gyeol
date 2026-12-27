@@ -67,3 +67,16 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "Redis에 연결하지 못해 한정 발매를 대기열 없이 판매하고 있습니다."
+      - alert: 결제_확인_밀림
+        # 돈은 빠져나갔을 수 있는데 주문이 끝나지 않은 상태입니다. 보통 몇 초면 끝납니다.
+        expr: max(gyeol_payment_oldest_confirming_seconds) > 300
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "결과를 모르는 결제가 {{ $value | humanizeDuration }}째 남아 있습니다. 토스페이먼츠 상태와 키 설정을 확인하세요."
+      - alert: 환불_실패
+        expr: max(gyeol_payment_refunds{status="failed"}) > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "저절로 되지 않은 환불이 {{ $value }}건 있습니다. 관리자 환불 화면에서 이유를 확인하세요."

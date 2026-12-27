@@ -135,10 +135,10 @@ public class ReviewService {
                 .orElseThrow(() -> ApiException.notFound("리뷰를 찾을 수 없습니다."));
     }
 
-    /** 취소한 주문은 구매로 치지 않습니다. 이미 쓴 리뷰는 취소해도 남습니다. */
+    /** 취소했거나 결제하지 않은 주문은 구매로 치지 않습니다. 이미 쓴 리뷰는 취소해도 남습니다. */
     private boolean purchased(Long memberId, Long productId) {
-        return orderRepository.existsByMemberIdAndStatusNotAndItemsProductId(
-                memberId, OrderStatus.CANCELED, productId);
+        return orderRepository.existsByMemberIdAndStatusNotInAndItemsProductId(
+                memberId, OrderStatus.NOT_BOUGHT, productId);
     }
 
     private void requireProduct(Long productId) {

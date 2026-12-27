@@ -2,6 +2,7 @@ package com.gyeol.shop.order;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -16,7 +17,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByIdAndMemberId(Long id, Long memberId);
 
-    boolean existsByMemberIdAndStatusNotAndItemsProductId(Long memberId, OrderStatus status, Long productId);
+    boolean existsByIdAndMemberId(Long id, Long memberId);
+
+    boolean existsByMemberIdAndStatusNotInAndItemsProductId(Long memberId, Collection<OrderStatus> statuses, Long productId);
 
     /** 배송이 끝난 이 상품을 하나라도 반품하지 않고 갖고 있는지 */
     @Query("""
@@ -28,11 +31,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByItemsImageId(String imageId);
 
-    /** since부터 산 수량. 취소한 주문과 반품이 완료된 수량은 뺍니다. */
+    /** since부터 산 수량. 결제를 확인하는 중인 주문도 세고, 취소했거나 결제하지 못한 주문과 반품이 완료된 수량은 뺍니다. */
     @Query("""
             select coalesce(sum(i.quantity - i.returnedQuantity), 0) from OrderItem i
             where i.order.member.id = :memberId and i.productId = :productId
-              and i.order.status <> OrderStatus.CANCELED and i.order.orderedAt >= :since
+              and i.order.status not in (OrderStatus.CANCELED, OrderStatus.PAYMENT_FAILED)
+              and i.order.orderedAt >= :since
             """)
     long countBought(Long memberId, Long productId, Instant since);
 

@@ -10,9 +10,11 @@ import com.gyeol.shop.product.ReleaseInfo;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.SortedMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -70,6 +72,27 @@ public class CartService {
                 item -> item.setQuantity(total),
                 () -> cartItemRepository.save(
                         new CartItem(memberRepository.getReferenceById(memberId), option, total)));
+    }
+
+    /**
+     * 결제하지 못한 상품을 장바구니에 되돌립니다. quantities는 옵션 번호별 수량입니다.
+     * 그사이 같은 상품을 또 담았으면 합치고, 재고나 구매 제한은 다시 주문할 때 확인합니다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void putBack(Long memberId, SortedMap<Long, Integer> quantities) {
+        // 장바구니, 재고 순서로 잠급니다. 장바구니 줄은 번호 순서로 잠가야 주문과 교착되지 않습니다.
+        var itemIds = quantities.keySet().stream()
+                .flatMap(id -> cartItemRepository.findIdByOption(memberId, id).stream()).toList();
+        if (!itemIds.isEmpty()) {
+            cartItemRepository.findAllForUpdate(memberId, itemIds);
+        }
+        optionRepository.findAllForUpdate(quantities.keySet()).forEach(option -> {
+            int quantity = quantities.get(option.getId());
+            lockByOption(memberId, option.getId()).ifPresentOrElse(
+                    item -> item.setQuantity(Math.min(item.getQuantity() + quantity, MAX_QUANTITY)),
+                    () -> cartItemRepository.save(
+                            new CartItem(memberRepository.getReferenceById(memberId), option, quantity)));
+        });
     }
 
     /** 담은 뒤에 재고가 줄거나 구매 제한이 생겼어도 수량을 줄이는 것은 막지 않습니다. */

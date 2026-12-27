@@ -67,7 +67,8 @@ class MonitoringTests {
         assertThat(get(port, "/api/products").statusCode()).isEqualTo(200);
 
         assertThat(metrics()).contains("http_server_requests_seconds_bucket{", "le=\"1.0\"", "uri=\"/api/products\"",
-                "gyeol_orders_paid_won_count", "gyeol_orders_paid_won_sum", "hikaricp_connections_pending",
+                "gyeol_orders_paid_won_count", "gyeol_orders_paid_won_sum", "gyeol_payment_oldest_confirming_seconds", "gyeol_payment_refunds{status=\"failed\"}",
+                "hikaricp_connections_pending",
                 "hikaricp_connections_active", "hikaricp_connections_max", "jvm_memory_usage_after_gc",
                 "jvm_memory_used_bytes{area=\"heap\"", "process_cpu_usage");
     }

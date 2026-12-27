@@ -47,8 +47,8 @@ spring:
   task:
     scheduling:
       pool:
-        # 기본값 1이면 메일 서버가 느릴 때 다른 예약 작업까지 밀립니다.
-        size: 3
+        # 기본값 1이면 메일 서버나 결제사가 느릴 때 다른 예약 작업까지 밀립니다.
+        size: 5
   session:
     jdbc:
       # 테이블은 Flyway가 만듭니다.
@@ -109,6 +109,14 @@ app:
     from: ${MAIL_FROM:gyeol@localhost}
     # 메일에 넣는 링크의 앞부분
     site-url: ${SITE_URL:http://localhost:3000}
+    poll-interval: 5s
+  payment:
+    toss:
+      # 비워 두면 모의 결제로 주문합니다(TossSettings). 시크릿 키는 환경 변수로만 넣고 파일에 적지 않습니다.
+      client-key: ${TOSS_CLIENT_KEY:}
+      secret-key: ${TOSS_SECRET_KEY:}
+      api-url: https://api.tosspayments.com
+    # 결과를 모르는 결제와 저장해 둔 환불을 확인하는 간격
     poll-interval: 5s
   admin:
     email: ${ADMIN_EMAIL:}
