@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final MemberService memberService;
+    private final LoginAttemptService loginAttemptService;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository contextRepository;
 
@@ -36,7 +37,8 @@ public class AuthController {
     }
 
     public record LoginRequest(
-            @NotBlank(message = "이메일을 입력해 주세요.") String email,
+            @NotBlank(message = "이메일을 입력해 주세요.")
+            @Size(max = 190, message = "이메일이 너무 깁니다.") String email,
             @NotBlank(message = "비밀번호를 입력해 주세요.") String password) {
     }
 
@@ -55,8 +57,10 @@ public class AuthController {
     @PostMapping("/login")
     public MemberResponse login(@Valid @RequestBody LoginRequest body,
                                 HttpServletRequest request, HttpServletResponse response) {
+        loginAttemptService.start(body.email());
         var authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(body.email(), body.password()));
+        loginAttemptService.clear(body.email());
         // 세션 고정 공격을 막기 위해 로그인할 때 세션 ID를 바꿉니다.
         if (request.getSession(false) != null) {
             request.changeSessionId();

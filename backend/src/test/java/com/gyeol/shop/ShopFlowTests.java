@@ -28,7 +28,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -56,11 +55,11 @@ class ShopFlowTests {
         mvc.perform(post("/api/auth/signup").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(signup))
                 .andExpect(status().isConflict());
 
-        var session = (MockHttpSession) mvc.perform(post("/api/auth/login").with(csrf())
+        var session = mvc.perform(post("/api/auth/login").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"email":"%s","password":"test-pass-1"}""".formatted(email)))
-                .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
-        mvc.perform(get("/api/auth/me").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
+        mvc.perform(get("/api/auth/me").cookie(session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email));
         mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"email":"%s","password":"wrong-pass"}""".formatted(email)))

@@ -1,0 +1,10 @@
+# 공개 서버용 설정. 환경 변수 SPRING_PROFILES_ACTIVE=prod로 켭니다.
+server:
+  servlet:
+    session:
+      cookie:
+        # HTTPS로 접속할 때만 쿠키를 보냅니다. CSRF 쿠키도 이 값을 따릅니다(SecurityConfig).
+        secure: true
+app:
+  seed:
+    enabled: false
