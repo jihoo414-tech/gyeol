@@ -84,6 +84,9 @@ export type ProductDetail = {
   imageIds: string[];
 };
 
+/** interests는 추천의 바탕이 된 하위 분류로, 관심이 큰 순서입니다. */
+export type Recommendation = { interests: SubCategory[]; products: Product[] };
+
 /** 필터에서 고를 수 있는 항목. 상품이 없으면 가격은 null입니다. */
 export type FilterOptions = {
   /** 고른 하위 분류와 상관없이, 분류 안에 상품이 있는 하위 분류 */

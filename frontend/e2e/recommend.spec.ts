@@ -58,3 +58,38 @@ test("홈에는 최근 본 상품을 네 개까지만 보여 준다", async ({ p
   await page.goto("/");
   await expect(page.getByRole("region", { name: "최근 본 상품" }).getByRole("listitem")).toHaveCount(4);
 });
+
+test("홈의 추천이 본 상품과 찜에 따라 회원마다 다르다", async ({ page }) => {
+  await signUp(page);
+  const shelf = page.getByRole("region", { name: "김하나님을 위한 추천" });
+  await expect(page.getByRole("heading", { name: "많이 팔린 옷" })).toBeVisible();
+  await expect(shelf).toHaveCount(0);
+
+  await openProduct(page, "반달 숄더백");
+  await page.getByRole("banner").getByRole("link", { name: "결 홈" }).click();
+  await expect(shelf).toContainText("관심 있게 보신 숄더백 위주로 골랐습니다.");
+  // 같은 분류의 다른 가방이 먼저 나오고, 이미 본 상품은 맨 뒤로 갑니다.
+  const cards = shelf.getByRole("listitem");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.last()).toContainText("반달 숄더백");
+
+  await cards.filter({ hasText: "롤탑 백팩" }).getByRole("button", { name: /찜/ }).click();
+  await page.reload();
+  await expect(shelf).toContainText("관심 있게 보신 백팩, 숄더백 위주로 골랐습니다.");
+  await expect(cards.filter({ hasText: "롤탑 백팩" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("link", { name: "로그인", exact: true })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "많이 팔린 옷" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /추천/ })).toHaveCount(0);
+});
+
+test("로그인하지 않아도 본 상품으로 추천한다", async ({ page }) => {
+  await openProduct(page, "라운드 토 더비");
+  await page.goto("/");
+  const shelf = page.getByRole("region", { name: "본 상품과 어울리는 추천" });
+  await expect(shelf.getByRole("link", { name: "스웨이드 로우 스니커즈" })).toBeVisible();
+  await shelf.getByRole("link", { name: "구두" }).click();
+  await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toContainText("구두");
+});
