@@ -95,7 +95,8 @@ test("브랜드 담당자가 자기 상품의 비밀글에 답한다", async ({ 
   await partner.getByRole("button", { name: "담당자 되기" }).click();
   const menu = partner.getByRole("navigation", { name: "브랜드 관리 메뉴" });
   await menu.getByRole("link", { name: "문의" }).click();
-  await partner.getByRole("button", { name: "전체" }).click();
+  // 앞 화면인 상품 목록에도 "전체" 버튼이 있고 숨은 채 남으므로 문의 화면의 것을 고릅니다.
+  await partner.getByRole("group", { name: "답변 상태" }).getByRole("button", { name: "전체" }).click();
   const row = partner.getByRole("main").getByRole("listitem").filter({ hasText: content });
   await row.getByLabel("답변").fill("보통 볼입니다.");
   await row.getByRole("button", { name: "답변 등록하기" }).click();

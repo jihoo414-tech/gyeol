@@ -1,6 +1,5 @@
 package com.gyeol.shop.order;
 
-import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.product.Brand;
 import jakarta.persistence.*;
 import java.time.Duration;
@@ -10,8 +9,8 @@ import java.util.List;
 import lombok.*;
 
 /**
- * 한 주문에서 같은 브랜드가 함께 보내는 상품 묶음. 브랜드마다 따로 보내므로 배송 상태와 반품 기간도 따로입니다.
- * 상태를 바꿀 때는 주문 행을 잠그고 Order를 거쳐야 주문의 상태도 함께 맞춰집니다.
+ * 한 주문에서 같은 브랜드의 상품 묶음. 브랜드의 주문, 반품, 매출을 찾는 기준입니다.
+ * 상태는 주문과 함께 바뀌므로 주문 행을 잠그고 Order를 거쳐 바꿉니다.
  */
 @Entity
 @Getter
@@ -53,13 +52,10 @@ public class Shipment {
         this.status = OrderStatus.PAID;
     }
 
-    void changeStatus(OrderStatus next) {
-        if (!status.canChangeTo(next)) {
-            throw ApiException.conflict("주문 상태가 이미 바뀌었거나 바꿀 수 없는 단계입니다. 새로고침해 주세요.");
-        }
+    void changeStatus(OrderStatus next, Instant now) {
         status = next;
         if (next == OrderStatus.DELIVERED) {
-            deliveredAt = Instant.now();
+            deliveredAt = now;
         }
     }
 

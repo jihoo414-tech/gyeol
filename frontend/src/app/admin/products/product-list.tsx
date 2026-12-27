@@ -3,20 +3,26 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ErrorText } from "@/components/error-text";
+import { FilterButtons } from "@/components/filter-buttons";
 import { GarmentTile } from "@/components/garment";
 import { useManageArea } from "@/components/manage-area";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { koreanDateTime, won } from "@/lib/format";
-import { SUB_CATEGORIES, type AdminProduct, type Page } from "@/lib/types";
+import { PRODUCT_APPROVAL, SUB_CATEGORIES, type AdminProduct, type Page, type ProductApproval } from "@/lib/types";
+
+const APPROVAL_FILTERS: { value: ProductApproval | ""; label: string }[] = [
+  { value: "", label: "전체" },
+  ...(Object.keys(PRODUCT_APPROVAL) as ProductApproval[]).map((value) => ({ value, label: PRODUCT_APPROVAL[value] })),
+];
 
 export function AdminProductList() {
   const area = useManageArea();
   const [q, setQ] = useState("");
+  const [approval, setApproval] = useState<ProductApproval | "">("");
   const [page, setPage] = useState(0);
-  const { data, error } = useMemberData<Page<AdminProduct>>(
-    `/api${area}/products?${new URLSearchParams({ q, page: String(page) })}`,
-  );
+  const params = new URLSearchParams({ q, page: String(page), ...(approval && { approval }) });
+  const { data, error } = useMemberData<Page<AdminProduct>>(`/api${area}/products?${params}`);
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,14 +45,23 @@ export function AdminProductList() {
         </label>
         <button className="btn">찾기</button>
       </form>
+      <FilterButtons
+        label="승인 상태"
+        items={APPROVAL_FILTERS}
+        value={approval}
+        onChange={(next) => {
+          setApproval(next);
+          setPage(0);
+        }}
+      />
       {data && <ErrorText className="mt-4">{error}</ErrorText>}
       {!data ? (
         <LoadState error={error} />
       ) : data.items.length === 0 ? (
         <p className="py-10 text-muted">조건에 맞는 상품이 없습니다.</p>
       ) : (
-        <ul className="mt-6 border-t border-ink">
-          {data.items.map(({ product, onSale, totalStock }) => (
+        <ul className="mt-2 border-t border-ink">
+          {data.items.map(({ product, onSale, approval, totalStock }) => (
             <li key={product.id} className="border-b border-line">
               <Link href={`${area}/products/${product.id}`} className="flex items-center gap-4 py-3 hover:text-cobalt">
                 <GarmentTile product={product} sizes="64px" className="h-20 w-16 shrink-0" />
@@ -63,7 +78,9 @@ export function AdminProductList() {
                   )}
                 </span>
                 <span className="shrink-0 text-right text-sm">
-                  <span className={`block ${onSale ? "" : "text-alert"}`}>{onSale ? "판매 중" : "판매 중지"}</span>
+                  <span className={`block ${onSale ? "" : "text-alert"}`}>
+                    {approval !== "APPROVED" ? PRODUCT_APPROVAL[approval] : onSale ? "판매 중" : "판매 중지"}
+                  </span>
                   <span className={totalStock === 0 ? "text-alert" : "text-muted"}>재고 {totalStock}개</span>
                 </span>
               </Link>

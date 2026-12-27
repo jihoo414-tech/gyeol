@@ -52,13 +52,7 @@ export async function deliverAsAdmin(browser: Browser, orderId?: string) {
   await signInAsAdmin(admin, "/admin/orders");
   const order = admin.getByRole("main").getByRole("listitem").filter({ hasText: `주문 ${orderId},` });
   for (const step of ["배송 준비 시작", "배송 시작", "배송 완료"]) {
-    // 브랜드마다 따로 배송하므로 버튼이 여럿일 수 있습니다.
-    const buttons = order.getByRole("button", { name: new RegExp(`${step}$`) });
-    await expect(buttons.first()).toBeVisible();
-    for (let left = await buttons.count(); left > 0; left--) {
-      await buttons.first().click();
-      await expect(buttons).toHaveCount(left - 1);
-    }
+    await order.getByRole("button", { name: step }).click();
   }
   // 누른 버튼의 글자도 "배송 완료"라서, 처리가 끝나 버튼이 없어진 것까지 확인합니다.
   await expect(order.getByRole("button")).toHaveCount(0);

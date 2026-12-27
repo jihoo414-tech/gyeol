@@ -56,7 +56,9 @@ export function ShipmentList() {
                   </p>
                 ))}
                 <p className="text-sm text-muted">
-                  {shipment.receiverName}, {shipment.phone}, {shipment.address}
+                  {shipment.platformShipping
+                    ? "다른 브랜드 상품이 함께 있어 플랫폼이 한 번에 배송합니다."
+                    : `${shipment.receiverName}, ${shipment.phone}, ${shipment.address}`}
                 </p>
               </div>
               <div className="sm:text-right">
@@ -65,7 +67,14 @@ export function ShipmentList() {
                 </p>
                 <p>{won(shipment.productAmount)}</p>
               </div>
-              <NextStepButton shipment={shipment} action={action} reload={load} />
+              {!shipment.platformShipping && (
+                <NextStepButton
+                  url={`/api/partner/shipments/${shipment.id}/status`}
+                  status={shipment.status}
+                  action={action}
+                  reload={load}
+                />
+              )}
             </li>
           ))}
         </ul>

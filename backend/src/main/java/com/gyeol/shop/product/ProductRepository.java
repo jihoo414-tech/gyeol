@@ -1,5 +1,6 @@
 package com.gyeol.shop.product;
 
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -8,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -59,14 +61,20 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
         Integer getMax();
     }
 
-    /** 관리 화면용. 판매를 중지한 상품도 찾습니다. brandId가 null이면 모든 브랜드에서 찾습니다. */
+    /** 관리 화면용. 판매를 중지한 상품도 찾습니다. brandId나 approval이 null이면 그 조건은 보지 않습니다. */
     @EntityGraph(attributePaths = "brand")
     @Query("""
             select p from Product p
             where (lower(p.name) like :pattern escape '!' or lower(p.brand.name) like :pattern escape '!')
               and (:brandId is null or p.brand.id = :brandId)
+              and (:approval is null or p.approval = :approval)
             """)
-    Page<Product> searchAll(String pattern, Long brandId, Pageable pageable);
+    Page<Product> searchAll(String pattern, Long brandId, ProductApproval approval, Pageable pageable);
+
+    /** 승인과 거절이 겹쳐도 하나만 되도록 상품 행을 잠급니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id = :id")
+    Optional<Product> findForUpdate(Long id);
 
     boolean existsByIdAndBrandId(Long id, Long brandId);
 

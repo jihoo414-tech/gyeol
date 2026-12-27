@@ -7,7 +7,7 @@ import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { useAction } from "@/components/use-action";
 import { koreanDateTime, won } from "@/lib/format";
-import { ORDER_STATUS, type Order, type OrderItem, type OrderStatus, type Page } from "@/lib/types";
+import { ORDER_STATUS, type Order, type OrderStatus, type Page } from "@/lib/types";
 import { ResultText } from "../result-text";
 import { NextStepButton, STATUS_FILTERS } from "./next-step";
 
@@ -22,7 +22,7 @@ export function OrderAdmin() {
     <>
       <h1 className="font-display text-4xl font-bold">주문 관리</h1>
       <p className="mt-3 text-muted">
-        여러 브랜드를 함께 주문하면 브랜드마다 따로 배송합니다. 주문의 상태는 가장 늦은 배송을 따릅니다.
+        한 브랜드만 있는 주문은 브랜드 담당자도 배송할 수 있습니다. 여러 브랜드가 섞인 주문은 여기에서 한 번에 배송합니다.
       </p>
       <FilterButtons
         label="주문 상태"
@@ -41,63 +41,42 @@ export function OrderAdmin() {
         <p className="py-10 text-muted">해당하는 주문이 없습니다.</p>
       ) : (
         <ul className="mt-2 border-t border-ink">
-          {data.items.map((order) => {
-            const single = order.shipments.length === 1;
-            return (
-              <li key={order.id} className="border-b border-line py-5">
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                  <div className="min-w-60 flex-1">
-                    <p className="text-sm text-muted">
-                      주문 {order.id}, {koreanDateTime(order.orderedAt)}
-                    </p>
-                    {single && <Items items={order.items} />}
-                    <p className="text-sm text-muted">
-                      {order.receiverName}, {order.phone}, {order.address}
-                    </p>
-                  </div>
-                  <div className="sm:text-right">
-                    <p className={order.status === "CANCELED" ? "text-alert" : "font-semibold"}>
-                      {ORDER_STATUS[order.status]}
-                    </p>
-                    <p>{won(order.totalPrice)}</p>
-                  </div>
-                  {single && <NextStepButton shipment={order.shipments[0]} action={action} reload={load} />}
-                </div>
-                {!single &&
-                  order.shipments.map((shipment) => (
-                    <div
-                      key={shipment.id}
-                      role="group"
-                      aria-label={`${shipment.brand} 배송`}
-                      className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 border-l-4 border-line pl-4"
-                    >
-                      <div className="min-w-60 flex-1">
-                        <p className="text-sm text-muted">{shipment.brand}</p>
-                        <Items items={order.items.filter((item) => item.shipmentId === shipment.id)} />
-                      </div>
-                      <p className={shipment.status === "CANCELED" ? "text-alert" : ""}>
-                        {ORDER_STATUS[shipment.status]}
-                      </p>
-                      <NextStepButton shipment={shipment} brand={shipment.brand} action={action} reload={load} />
-                    </div>
-                  ))}
-              </li>
-            );
-          })}
+          {data.items.map((order) => (
+            <li key={order.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line py-5">
+              <div className="min-w-60 flex-1">
+                <p className="text-sm text-muted">
+                  주문 {order.id}, {koreanDateTime(order.orderedAt)}
+                  {order.platformShipping && <span className="text-cobalt"> · 플랫폼 배송</span>}
+                </p>
+                {order.items.map((item) => (
+                  <p key={item.id}>
+                    {item.name}{" "}
+                    <span className="text-sm text-muted">
+                      ({item.brand}, {item.size}, {item.quantity}개)
+                    </span>
+                  </p>
+                ))}
+                <p className="text-sm text-muted">
+                  {order.receiverName}, {order.phone}, {order.address}
+                </p>
+              </div>
+              <div className="sm:text-right">
+                <p className={order.status === "CANCELED" ? "text-alert" : "font-semibold"}>
+                  {ORDER_STATUS[order.status]}
+                </p>
+                <p>{won(order.totalPrice)}</p>
+              </div>
+              <NextStepButton
+                url={`/api/admin/orders/${order.id}/status`}
+                status={order.status}
+                action={action}
+                reload={load}
+              />
+            </li>
+          ))}
         </ul>
       )}
       {data && <Pager label="주문 페이지" page={page} totalPages={data.totalPages} onChange={setPage} />}
     </>
   );
-}
-
-function Items({ items }: { items: OrderItem[] }) {
-  return items.map((item) => (
-    <p key={item.id}>
-      {item.name}{" "}
-      <span className="text-sm text-muted">
-        ({item.size}, {item.quantity}개)
-      </span>
-    </p>
-  ));
 }

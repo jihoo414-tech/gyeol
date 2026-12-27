@@ -14,7 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-/** 자기 브랜드가 보낼 배송과 그 상품의 반품, 교환만 다룹니다. */
+/** 자기 브랜드의 상품이 있는 주문과 그 상품의 반품, 교환만 다룹니다. */
 @RestController
 @RequestMapping("/api/partner")
 @RequiredArgsConstructor
@@ -35,8 +35,7 @@ public class PartnerOrderController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeStatus(@AuthenticationPrincipal LoginMember member, @PathVariable Long id,
                              @Valid @RequestBody StatusRequest request) {
-        orderService.requireBrand(id, brandId(member));
-        orderService.changeStatus(id, request.status());
+        orderService.changeStatusByBrand(brandId(member), id, request.status());
     }
 
     @GetMapping("/returns")

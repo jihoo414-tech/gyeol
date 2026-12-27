@@ -12,6 +12,7 @@ import com.gyeol.shop.product.AdminProductController.ReleaseRequest;
 import com.gyeol.shop.product.AdminProductController.StockRequest;
 import com.gyeol.shop.product.AdminProductController.StockResponse;
 import com.gyeol.shop.product.AdminProductService;
+import com.gyeol.shop.product.ProductApproval;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -34,8 +35,9 @@ public class PartnerProductController {
     @GetMapping("/products")
     public PageResponse<AdminProductService.AdminProduct> list(@AuthenticationPrincipal LoginMember member,
                                                                @RequestParam(defaultValue = "") String q,
+                                                               @RequestParam(required = false) ProductApproval approval,
                                                                @RequestParam(defaultValue = "0") int page) {
-        return productService.list(partnerService.requireBrand(member.getId()).id(), q, page);
+        return productService.list(partnerService.requireBrand(member.getId()).id(), q, approval, page);
     }
 
     @GetMapping("/products/{id}")
@@ -50,7 +52,7 @@ public class PartnerProductController {
     public ProductCreated create(@AuthenticationPrincipal LoginMember member,
                                  @Valid @RequestBody CreateRequest request) {
         String brand = partnerService.requireBrand(member.getId()).name();
-        return new ProductCreated(productService.create(request.product().toForm(brand), request.newOptions(),
+        return new ProductCreated(productService.createForApproval(request.product().toForm(brand), request.newOptions(),
                 request.newRelease()));
     }
 
@@ -68,6 +70,13 @@ public class PartnerProductController {
                              @Valid @RequestBody OnSaleRequest request) {
         requireOwn(member, id);
         productService.changeOnSale(id, request.onSale());
+    }
+
+    @PostMapping("/products/{id}/request-approval")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void requestApproval(@AuthenticationPrincipal LoginMember member, @PathVariable Long id) {
+        requireOwn(member, id);
+        productService.requestApproval(id);
     }
 
     @PutMapping("/products/{id}/release")

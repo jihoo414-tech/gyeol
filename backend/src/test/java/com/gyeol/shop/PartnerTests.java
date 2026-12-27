@@ -14,7 +14,6 @@ import com.gyeol.shop.member.MemberService;
 import com.gyeol.shop.order.OrderService;
 import com.gyeol.shop.order.OrderService.OrderLine;
 import com.gyeol.shop.order.OrderService.OrderResponse;
-import com.gyeol.shop.order.OrderService.ShipmentInfo;
 import com.gyeol.shop.order.OrderStatus;
 import com.gyeol.shop.order.ReturnReason;
 import com.gyeol.shop.order.ReturnService;
@@ -22,6 +21,7 @@ import com.gyeol.shop.partner.PartnerService;
 import com.gyeol.shop.product.AdminProductService;
 import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
+import com.gyeol.shop.product.ProductApproval;
 import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.question.QuestionService;
 import com.gyeol.shop.sales.SalesService;
@@ -54,7 +54,6 @@ class PartnerTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
-    @Autowired TestShipping shipping;
     @Autowired ReturnService returnService;
     @Autowired SalesService salesService;
     @Autowired QuestionService questionService;
@@ -170,7 +169,7 @@ class PartnerTests {
         Long orderId = order(buyer, other);
         shipAll(orderId);
         Long returnId = requestReturn(buyer, orderId, other);
-        Long shipmentId = order(buyer, orderId).shipments().getFirst().id();
+        Long shipmentId = orderService.listShipments(other.brandId(), null, 0).items().getFirst().id();
         Long questionId = questionService.ask(buyer.getId(), other.productId(), "문의", true);
         Long optionId = productService.get(other.productId()).options().getFirst().id();
         String product = "/api/partner/products/" + other.productId();
@@ -180,6 +179,7 @@ class PartnerTests {
                 get(product),
                 put(product).content(info(shop.brand())),
                 put(product + "/on-sale").content("{\"onSale\":false}"),
+                post(product + "/request-approval"),
                 put(product + "/release").content(release),
                 delete(product + "/release"),
                 post(product + "/options").content("{\"size\":\"XL\",\"stock\":1}"),
@@ -240,85 +240,155 @@ class PartnerTests {
     }
 
     @Test
-    void 브랜드마다_따로_배송하고_먼저_받은_상품부터_반품한다() throws Exception {
-        Shop a = shop();
-        Shop b = shop();
-        LoginMember buyer = member();
-        Long orderId = order(buyer, a, b);
-        assertThat(order(buyer, orderId).shipments()).extracting(ShipmentInfo::brand)
-                .containsExactlyInAnyOrder(a.brand(), b.brand());
+    void 담당자가_등록한_상품은_관리자가_승인해야_판다() throws Exception {
+        Shop shop = shop();
+        LoginMember admin = admin();
+        String created = mvc.perform(json(post("/api/partner/products"), shop.manager(),
+                        "{\"product\":" + info(shop.brand()) + ",\"options\":[{\"size\":\"M\",\"stock\":3}]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Long id = Long.valueOf(created.replaceAll("\\D", ""));
+        String mine = "/api/partner/products/" + id;
+        String url = "/api/admin/products/" + id;
 
-        // 담당자에게는 자기 브랜드의 상품과 금액만 보입니다.
-        mvc.perform(get("/api/partner/shipments").with(user(a.manager())))
-                .andExpect(jsonPath("$.items[0].orderId").value(orderId))
-                .andExpect(jsonPath("$.items[0].items.length()").value(1))
-                .andExpect(jsonPath("$.items[0].productAmount").value(20000));
-
-        ship(buyer, orderId, a, "PREPARING");
-        ship(buyer, orderId, a, "SHIPPING");
-        assertThat(order(buyer, orderId).status()).isEqualTo(OrderStatus.PAID);
-        assertThat(order(buyer, orderId).cancelable()).isFalse();
-        assertThatThrownBy(() -> orderService.cancel(buyer.getId(), orderId))
-                .isInstanceOf(ApiException.class).hasMessageContaining("배송을 시작한");
-
-        ship(buyer, orderId, a, "DELIVERED");
-        assertThat(line(buyer, orderId, a).returnableQuantity()).isEqualTo(2);
-        assertThat(line(buyer, orderId, b).returnableQuantity()).isZero();
-        assertThatThrownBy(() -> requestReturn(buyer, orderId, b)).isInstanceOf(ApiException.class);
-
-        // 구매 적립은 모두 배송된 뒤에 쌓으므로, 먼저 반품한 몫은 쌓을 때 뺍니다.
-        Long returnId = requestReturn(buyer, orderId, a);
-        mvc.perform(json(post("/api/partner/returns/" + returnId + "/complete"), a.manager(), "{}"))
-                .andExpect(status().isNoContent());
-        assertThat(points(buyer)).isZero();
-        for (String next : List.of("PREPARING", "SHIPPING", "DELIVERED")) {
-            ship(buyer, orderId, b, next);
+        mvc.perform(get("/api/products/" + id)).andExpect(status().isNotFound());
+        for (var request : List.of(json(put(mine + "/on-sale"), shop.manager(), "{\"onSale\":true}"),
+                json(put(url + "/on-sale"), admin, "{\"onSale\":true}"))) {
+            mvc.perform(request).andExpect(status().isConflict());
         }
-        assertThat(order(buyer, orderId).status()).isEqualTo(OrderStatus.DELIVERED);
-        // 결제 40,000원의 1%에서 반품한 10,000원의 몫을 뺍니다.
-        assertThat(points(buyer)).isEqualTo(300);
-        returnService.complete(requestReturn(buyer, orderId, b));
-        assertThat(points(buyer)).isEqualTo(200);
+        mvc.perform(json(post(url + "/approve"), shop.manager(), "")).andExpect(status().isForbidden());
+        mvc.perform(json(post(mine + "/request-approval"), shop.manager(), "")).andExpect(status().isConflict());
+        mvc.perform(get("/api/admin/products").param("approval", "PENDING").with(user(admin)))
+                .andExpect(jsonPath("$.items[0].product.id").value(id));
+
+        mvc.perform(json(post(url + "/reject"), admin, "{\"reason\":\" \"}")).andExpect(status().isBadRequest());
+        mvc.perform(json(post(url + "/reject"), admin, "{\"reason\":\"설명 부족\"}")).andExpect(status().isNoContent());
+        mvc.perform(json(post(url + "/approve"), admin, "")).andExpect(status().isConflict());
+        mvc.perform(get(mine).with(user(shop.manager()))).andExpect(jsonPath("$.approval").value("REJECTED"))
+                .andExpect(jsonPath("$.rejectReason").value("설명 부족"));
+
+        mvc.perform(json(post(mine + "/request-approval"), shop.manager(), "")).andExpect(status().isNoContent());
+        assertThat(productService.get(id).rejectReason()).isNull();
+        mvc.perform(json(post(url + "/approve"), admin, "")).andExpect(status().isNoContent());
+        mvc.perform(get("/api/products/" + id)).andExpect(status().isOk());
+        // 한 번 승인받으면 담당자가 판매를 멈추고 다시 시작할 수 있습니다.
+        for (String onSale : List.of("false", "true")) {
+            mvc.perform(json(put(mine + "/on-sale"), shop.manager(), "{\"onSale\":" + onSale + "}"))
+                    .andExpect(status().isNoContent());
+        }
+        // 관리자가 등록한 상품은 승인을 기다리지 않습니다.
+        assertThat(productService.get(shop.productId()).approval()).isEqualTo(ProductApproval.APPROVED);
     }
 
     @Test
-    void 두_브랜드가_동시에_배송을_끝내도_적립은_한_번만_한다() throws Exception {
-        Shop a = shop();
-        Shop b = shop();
+    void 승인과_거절이_겹치면_하나만_된다() throws Exception {
         try (var pool = Executors.newFixedThreadPool(2)) {
             for (int i = 0; i < 5; i++) {
-                LoginMember buyer = member();
-                Long orderId = order(buyer, a, b);
-                for (OrderStatus next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING)) {
-                    order(buyer, orderId).shipments().forEach(s -> orderService.changeStatus(s.id(), next));
-                }
+                Long id = productService.createForApproval(form(brandName()), List.of(new NewOption("M", 1)), null);
                 var start = new CyclicBarrier(2);
-                var results = order(buyer, orderId).shipments().stream().map(s -> pool.submit(() -> succeeds(start,
-                        () -> {
-                            orderService.changeStatus(s.id(), OrderStatus.DELIVERED);
-                            return null;
-                        }))).toList();
-                for (var result : results) {
-                    assertThat(result.get()).isTrue();
-                }
-                assertThat(order(buyer, orderId).status()).isEqualTo(OrderStatus.DELIVERED);
-                assertThat(points(buyer)).isEqualTo(400);
+                var approve = pool.submit(() -> succeeds(start, () -> {
+                    productService.approve(id);
+                    return null;
+                }));
+                var reject = pool.submit(() -> succeeds(start, () -> {
+                    productService.rejectApproval(id, "거절");
+                    return null;
+                }));
+                assertThat(approve.get()).isNotEqualTo(reject.get());
+                var product = productService.get(id);
+                assertThat(product.onSale()).isEqualTo(approve.get());
+                assertThat(product.approval())
+                        .isEqualTo(approve.get() ? ProductApproval.APPROVED : ProductApproval.REJECTED);
             }
         }
     }
 
     @Test
-    void 취소하면_모든_브랜드의_배송이_취소된다() throws Exception {
+    void 한_브랜드의_주문은_담당자가_배송한다() throws Exception {
+        Shop shop = shop();
+        LoginMember buyer = member();
+        Long orderId = order(buyer, shop);
+        mvc.perform(get("/api/partner/shipments").with(user(shop.manager())))
+                .andExpect(jsonPath("$.items[0].platformShipping").value(false))
+                .andExpect(jsonPath("$.items[0].receiverName").value("김하나"));
+        for (String next : List.of("PREPARING", "SHIPPING", "DELIVERED")) {
+            mvc.perform(ship(shop, next)).andExpect(status().isNoContent());
+        }
+        assertThat(order(buyer, orderId).status()).isEqualTo(OrderStatus.DELIVERED);
+        assertThat(points(buyer)).isEqualTo(200);
+    }
+
+    @Test
+    void 여러_브랜드가_섞인_주문은_관리자만_한_번에_배송한다() throws Exception {
+        Shop a = shop();
+        Shop b = shop();
+        LoginMember admin = admin();
+        LoginMember buyer = member();
+        Long orderId = order(buyer, a, b);
+        assertThat(order(buyer, orderId).platformShipping()).isTrue();
+
+        // 담당자에게는 자기 상품과 금액만 보이고, 배송하지 않으므로 받는 분의 정보는 보이지 않습니다.
+        mvc.perform(get("/api/partner/shipments").with(user(a.manager())))
+                .andExpect(jsonPath("$.items[0].orderId").value(orderId))
+                .andExpect(jsonPath("$.items[0].platformShipping").value(true))
+                .andExpect(jsonPath("$.items[0].items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].productAmount").value(20000))
+                .andExpect(jsonPath("$.items[0].receiverName").isEmpty())
+                .andExpect(jsonPath("$.items[0].phone").isEmpty())
+                .andExpect(jsonPath("$.items[0].address").isEmpty());
+        mvc.perform(ship(a, "PREPARING")).andExpect(status().isConflict());
+
+        for (String next : List.of("PREPARING", "SHIPPING", "DELIVERED")) {
+            mvc.perform(json(put("/api/admin/orders/" + orderId + "/status"), admin, "{\"status\":\"" + next + "\"}"))
+                    .andExpect(status().isNoContent());
+            for (Shop shop : List.of(a, b)) {
+                assertThat(orderService.listShipments(shop.brandId(), null, 0).items().getFirst().status())
+                        .isEqualTo(OrderStatus.valueOf(next));
+            }
+        }
+        assertThat(points(buyer)).isEqualTo(400);
+        for (Shop shop : List.of(a, b)) {
+            assertThat(line(buyer, orderId, shop).returnableQuantity()).isEqualTo(2);
+        }
+        // 반품은 상품의 브랜드가 처리합니다.
+        Long returnId = requestReturn(buyer, orderId, a);
+        mvc.perform(json(post("/api/partner/returns/" + returnId + "/complete"), a.manager(), "{}"))
+                .andExpect(status().isNoContent());
+        assertThat(points(buyer)).isEqualTo(300);
+    }
+
+    /** 규칙을 바꾸기 전에는 브랜드마다 따로 배송했습니다. */
+    @Test
+    void 따로_배송하던_주문은_늦은_묶음이_따라잡고_적립을_한_번만_한다() {
         Shop a = shop();
         Shop b = shop();
         LoginMember buyer = member();
         Long orderId = order(buyer, a, b);
-        ship(buyer, orderId, a, "PREPARING");
+        jdbc.update("update shipment set status = 'DELIVERED', delivered_at = utc_timestamp(6) where order_id = ? and brand_id = ?",
+                orderId, a.brandId());
+        assertThat(order(buyer, orderId).cancelable()).isFalse();
+        returnService.complete(requestReturn(buyer, orderId, a));
+        assertThat(points(buyer)).isZero();
+
+        shipAll(orderId);
+        assertThat(line(buyer, orderId, b).returnableQuantity()).isEqualTo(2);
+        // 결제 40,000원의 1%에서 먼저 반품한 10,000원의 몫을 뺍니다.
+        assertThat(points(buyer)).isEqualTo(300);
+    }
+
+    @Test
+    void 취소하면_모든_브랜드의_주문이_취소된다() throws Exception {
+        Shop a = shop();
+        Shop b = shop();
+        LoginMember buyer = member();
+        orderService.cancel(buyer.getId(), order(buyer, a, b));
+        for (Shop shop : List.of(a, b)) {
+            assertThat(orderService.listShipments(shop.brandId(), null, 0).items().getFirst().status())
+                    .isEqualTo(OrderStatus.CANCELED);
+        }
+        Long orderId = order(buyer, a);
+        mvc.perform(ship(a, "PREPARING")).andExpect(status().isNoContent());
         orderService.cancel(buyer.getId(), orderId);
-        assertThat(order(buyer, orderId).shipments()).extracting(ShipmentInfo::status)
-                .containsOnly(OrderStatus.CANCELED);
-        mvc.perform(json(put("/api/partner/shipments/" + shipment(buyer, orderId, b) + "/status"), b.manager(),
-                "{\"status\":\"PREPARING\"}")).andExpect(status().isConflict());
+        mvc.perform(ship(a, "SHIPPING")).andExpect(status().isConflict());
     }
 
     @Test
@@ -413,18 +483,15 @@ class PartnerTests {
                 .orElseThrow();
     }
 
-    private Long shipment(LoginMember buyer, Long orderId, Shop shop) {
-        return line(buyer, orderId, shop).shipmentId();
-    }
-
-    private void ship(LoginMember buyer, Long orderId, Shop shop, String next) throws Exception {
-        mvc.perform(json(put("/api/partner/shipments/" + shipment(buyer, orderId, shop) + "/status"), shop.manager(),
-                "{\"status\":\"" + next + "\"}")).andExpect(status().isNoContent());
+    /** 이 브랜드의 가장 최근 주문을 담당자가 다음 단계로 넘기는 요청 */
+    private MockHttpServletRequestBuilder ship(Shop shop, String next) {
+        Long id = orderService.listShipments(shop.brandId(), null, 0).items().getFirst().id();
+        return json(put("/api/partner/shipments/" + id + "/status"), shop.manager(), "{\"status\":\"" + next + "\"}");
     }
 
     private void shipAll(Long orderId) {
         for (OrderStatus next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED)) {
-            shipping.changeStatus(orderId, next);
+            orderService.changeStatus(orderId, next);
         }
     }
 

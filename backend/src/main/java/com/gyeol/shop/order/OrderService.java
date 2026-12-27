@@ -48,19 +48,12 @@ public class OrderService {
     private final PointService pointService;
     private final ApplicationEventPublisher events;
 
-    /** 한 브랜드가 함께 보내는 상품 묶음의 배송 상태. returnableUntil은 배송이 끝나지 않았으면 null입니다. */
-    public record ShipmentInfo(Long id, String brand, OrderStatus status, Instant returnableUntil) {
-        static ShipmentInfo from(Shipment s) {
-            return new ShipmentInfo(s.getId(), s.getBrand().getName(), s.getStatus(), s.getReturnableUntil());
-        }
-    }
-
     /** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량이고, onSale은 상품을 지금도 파는지입니다. */
-    public record OrderLine(Long id, Long shipmentId, Long productId, String brand, String name, Category category, String colorHex,
-                            String imageId, String size, int unitPrice, int quantity, boolean onSale,
+    public record OrderLine(Long id, Long productId, String brand, String name, Category category,
+                            String colorHex, String imageId, String size, int unitPrice, int quantity, boolean onSale,
                             int returnableQuantity, List<ReturnService.ReturnResponse> returns) {
         static OrderLine from(OrderItem i, Set<Long> onSaleIds) {
-            return new OrderLine(i.getId(), i.getShipment().getId(), i.getProductId(), i.getBrandName(),
+            return new OrderLine(i.getId(), i.getProductId(), i.getBrandName(),
                     i.getProductName(), i.getCategory(), i.getColorHex(), i.getImageId(), i.getSize(), i.getUnitPrice(),
                     i.getQuantity(), onSaleIds.contains(i.getProductId()),
                     i.getShipment().isReturnable() ? i.getUnreturnedQuantity() : 0,
@@ -69,28 +62,35 @@ public class OrderService {
     }
 
     /**
-     * status는 가장 늦은 배송의 상태이고, 브랜드마다의 상태는 shipments에 있습니다.
-     * rewardPoints는 배송이 모두 끝나면 쌓이는 적립금입니다.
+     * platformShipping이 true면 여러 브랜드의 상품을 플랫폼이 모아서 한 번에 보냅니다.
+     * rewardPoints는 배송이 끝나면 쌓이는 적립금입니다.
      */
     public record OrderResponse(Long id, OrderStatus status, String receiverName, String phone, String address,
                                 long totalPrice, long discountPrice, String couponName, long usedPoints,
                                 long rewardPoints, Instant orderedAt, boolean cancelable,
-                                List<ShipmentInfo> shipments, List<OrderLine> items) {
+                                Instant returnableUntil, boolean platformShipping, List<OrderLine> items) {
         static OrderResponse from(Order o, Set<Long> onSaleIds) {
             return new OrderResponse(o.getId(), o.getStatus(), o.getReceiverName(), o.getPhone(), o.getAddress(),
                     o.getTotalPrice(), o.getDiscountPrice(), o.getCouponName(), o.getUsedPoints(), o.getRewardPoints(),
-                    o.getOrderedAt(), o.canCancel(), o.getShipments().stream().map(ShipmentInfo::from).toList(),
+                    o.getOrderedAt(), o.canCancel(), o.getReturnableUntil(), o.isPlatformShipping(),
                     o.getItems().stream().map(i -> OrderLine.from(i, onSaleIds)).toList());
         }
     }
 
-    /** 브랜드 담당자가 보는 주문. 다른 브랜드의 상품과 결제 금액은 넣지 않습니다. productAmount는 할인을 나누기 전 판매가 합계입니다. */
-    public record BrandShipment(Long id, Long orderId, OrderStatus status, String receiverName, String phone,
-                                String address, Instant orderedAt, long productAmount, List<ShippedItem> items) {
+    /**
+     * 브랜드 담당자가 보는 주문. 다른 브랜드의 상품과 결제 금액은 넣지 않습니다. productAmount는 할인을 나누기 전 판매가 합계입니다.
+     * 플랫폼이 보내는 주문은 브랜드가 배송지를 알 필요가 없으므로 받는 분, 연락처, 주소가 null입니다.
+     */
+    public record BrandShipment(Long id, Long orderId, OrderStatus status, boolean platformShipping,
+                                String receiverName, String phone, String address, Instant orderedAt,
+                                long productAmount, List<ShippedItem> items) {
         static BrandShipment from(Shipment s) {
             Order o = s.getOrder();
-            return new BrandShipment(s.getId(), o.getId(), s.getStatus(), o.getReceiverName(), o.getPhone(),
-                    o.getAddress(), o.getOrderedAt(), s.getItems().stream().mapToLong(OrderItem::getLinePrice).sum(),
+            boolean platform = o.isPlatformShipping();
+            return new BrandShipment(s.getId(), o.getId(), s.getStatus(), platform,
+                    platform ? null : o.getReceiverName(), platform ? null : o.getPhone(),
+                    platform ? null : o.getAddress(), o.getOrderedAt(),
+                    s.getItems().stream().mapToLong(OrderItem::getLinePrice).sum(),
                     s.getItems().stream().map(i -> new ShippedItem(i.getProductName(), i.getSize(), i.getQuantity()))
                             .toList());
         }
@@ -216,35 +216,31 @@ public class OrderService {
         return PageResponse.from(shipmentRepository.findByBrand(brandId, status, pageable).map(BrandShipment::from));
     }
 
-    /** 브랜드 담당자가 배송 상태를 바꾸기 전에 부릅니다. 배송의 브랜드는 바뀌지 않으므로 잠그지 않아도 됩니다. */
-    @Transactional(readOnly = true)
-    public void requireBrand(Long shipmentId, Long brandId) {
-        if (!shipmentRepository.existsByIdAndBrandId(shipmentId, brandId)) {
-            throw notFound();
+    /** 브랜드 담당자가 배송 상태를 바꿉니다. 여러 브랜드가 섞인 주문은 플랫폼이 보내므로 바꿀 수 없습니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void changeStatusByBrand(Long brandId, Long shipmentId, OrderStatus next) {
+        // 잠그기 전에 주문을 읽어 두면 잠근 뒤에도 옛 상태가 보이므로 번호와 수만 확인합니다. 둘 다 주문한 뒤에 바뀌지 않습니다.
+        Long orderId = shipmentRepository.findOrderId(shipmentId, brandId).orElseThrow(OrderService::notFound);
+        if (shipmentRepository.countByOrderId(orderId) > 1) {
+            throw ApiException.conflict("여러 브랜드가 섞인 주문은 플랫폼이 배송합니다.");
         }
+        changeStatus(orderId, next);
     }
 
     /**
-     * 브랜드 하나의 배송을 다음 단계로 넘깁니다. 구매 적립금은 모든 브랜드의 배송이 끝나면 쌓습니다.
-     * 배송 전에 미리 쓴 리뷰의 적립금은 이벤트를 받은 리뷰 모듈이 같은 트랜잭션에서 쌓습니다.
+     * 배송이 끝나면 구매 적립금을 쌓습니다. 배송 전에 미리 쓴 리뷰의 적립금은 이벤트를 받은 리뷰 모듈이
+     * 같은 트랜잭션에서 쌓습니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void changeStatus(Long shipmentId, OrderStatus next) {
-        // 주문을 잠근 다음에 배송을 읽어야 다른 브랜드의 배송이나 취소가 먼저 끝난 결과가 보입니다.
-        Order order = shipmentRepository.findOrderId(shipmentId).flatMap(orderRepository::findForUpdate)
-                .orElseThrow(OrderService::notFound);
-        Shipment shipment = order.getShipments().stream().filter(s -> s.getId().equals(shipmentId)).findFirst()
-                .orElseThrow(OrderService::notFound);
-        order.changeStatus(shipment, next);
-        if (next != OrderStatus.DELIVERED) {
-            return;
+    public void changeStatus(Long orderId, OrderStatus next) {
+        Order order = orderRepository.findForUpdate(orderId).orElseThrow(OrderService::notFound);
+        var changed = order.changeStatus(next);
+        if (next == OrderStatus.DELIVERED) {
+            Long memberId = order.getMember().getId();
+            pointService.changeByOrder(memberId, PointType.ORDER_REWARD, order.earnedPoints(), orderId);
+            events.publishEvent(new OrderDelivered(memberId, changed.stream().flatMap(s -> s.getItems().stream())
+                    .map(OrderItem::getProductId).distinct().toList()));
         }
-        Long memberId = order.getMember().getId();
-        if (order.getStatus() == OrderStatus.DELIVERED) {
-            pointService.changeByOrder(memberId, PointType.ORDER_REWARD, order.earnedPoints(), order.getId());
-        }
-        events.publishEvent(new OrderDelivered(memberId,
-                shipment.getItems().stream().map(OrderItem::getProductId).distinct().toList()));
     }
 
     private static ApiException notFound() {
