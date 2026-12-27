@@ -2,6 +2,9 @@ const KST_OFFSET = 9 * 60 * 60 * 1000;
 
 export const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 
+/** 빼는 금액을 표시합니다. 0원에는 빼기 기호를 붙이지 않습니다. */
+export const minusWon = (value: number) => won(value === 0 ? 0 : -value);
+
 /** 예: 2026년 1월 2일 오후 3:04. 보는 곳과 상관없이 한국 시간입니다. */
 export const koreanDateTime = (iso: string) =>
   new Date(iso).toLocaleString("ko-KR", {

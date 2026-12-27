@@ -40,7 +40,7 @@ export function BrandAdmin() {
       <h1 className="font-display text-4xl font-bold">브랜드 관리</h1>
       <p className="mt-3 text-muted">
         초대 링크를 받은 회원은 그 브랜드의 상품, 주문, 반품, 매출을 직접 관리합니다. 담당자가 없는 브랜드는 관리자가
-        관리합니다.
+        관리합니다. 수수료율을 바꾸면 그 뒤에 들어온 주문부터 적용됩니다.
       </p>
       <div className="mt-6 grid gap-x-10 gap-y-4 md:grid-cols-2">
         <form onSubmit={search} role="search" className="flex items-end gap-2">
@@ -92,9 +92,18 @@ function BrandRow({ brand, reload }: { brand: BrandPartners; reload: () => Promi
     });
   }
 
+  function changeRate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const commissionRate = Number(new FormData(event.currentTarget).get("commissionRate"));
+    void run(async () => {
+      await api(`/api/admin/brands/${brand.id}/commission-rate`, "PUT", { commissionRate });
+      await reload();
+    }, `수수료율을 ${commissionRate}%로 저장했습니다. 지금부터 들어오는 주문에 적용됩니다.`);
+  }
+
   return (
     <li className="border-b border-line py-5">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div className="min-w-60 flex-1">
           <p className="font-semibold">{brand.name}</p>
           <p className="text-sm text-muted">
@@ -133,6 +142,25 @@ function BrandRow({ brand, reload }: { brand: BrandPartners; reload: () => Promi
             </ul>
           )}
         </div>
+        <form onSubmit={changeRate} className="flex items-end gap-2">
+          <label className="text-sm">
+            수수료율(%)
+            <input
+              name="commissionRate"
+              type="number"
+              inputMode="numeric"
+              required
+              min={0}
+              max={100}
+              defaultValue={brand.commissionRate}
+              aria-label={`${brand.name} 수수료율(%)`}
+              className="field w-24"
+            />
+          </label>
+          <button className="btn" disabled={busy} aria-label={`${brand.name} 수수료율 저장`}>
+            저장
+          </button>
+        </form>
         <button type="button" className="btn" disabled={busy} aria-label={`${brand.name} 초대 링크 만들기`} onClick={invite}>
           초대 링크 만들기
         </button>
