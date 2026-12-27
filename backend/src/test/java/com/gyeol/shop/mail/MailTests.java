@@ -106,6 +106,37 @@ class MailTests {
     }
 
     @Test
+    void 이메일을_인증하지_않은_회원에게는_메일을_보내지_않는다() {
+        String verified = member();
+        String unverified = UUID.randomUUID() + "@example.com";
+        memberService.signUp(unverified, "test-pass-1", "테스터");
+        Long optionId = soldOutOption("셔츠");
+        request(verified, optionId);
+        request(unverified, optionId);
+        productService.adjustStock(optionId, 1);
+        assertThat(only().recipient()).isEqualTo(verified);
+    }
+
+    @Test
+    void 기한이_있는_메일은_지나면_보내지_않고_보낸_뒤에는_본문을_지운다() {
+        transaction.executeWithoutResult(tx -> {
+            outbox.enqueue(List.of("late@example.com"), "제목", "번호 1", Duration.ofMinutes(10));
+            outbox.enqueue(List.of("ok@example.com"), "제목", "번호 2", Duration.ofMinutes(10));
+        });
+        enqueue("always@example.com");
+        jdbcClient.sql("""
+                update mail_message set expires_at = expires_at - interval 10 minute
+                where recipient = 'late@example.com'""").update();
+        sendDue();
+        assertThat(received()).extracting(m -> m.at("/To/0/Address").asString())
+                .containsExactlyInAnyOrder("ok@example.com", "always@example.com");
+        assertThat(mails()).filteredOn(m -> m.status() == MailStatus.FAILED).singleElement()
+                .satisfies(m -> assertThat(m.lastError()).contains("시간이 지나"));
+        assertThat(jdbcClient.sql("select body from mail_message where body <> ''").query(String.class).list())
+                .containsExactly("본문");
+    }
+
+    @Test
     void 재고_변경이_취소되면_메일도_나가지_않는다() {
         Long optionId = soldOutOption("셔츠");
         request(member(), optionId);
@@ -347,6 +378,8 @@ class MailTests {
     private String member() {
         String email = UUID.randomUUID() + "@example.com";
         memberService.signUp(email, "test-pass-1", "테스터");
+        jdbcClient.sql("update member set email_verified_at = utc_timestamp(6) where email = :email")
+                .param("email", email).update();
         return email;
     }
 }

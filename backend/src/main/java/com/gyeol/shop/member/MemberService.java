@@ -10,6 +10,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
@@ -26,23 +27,55 @@ public class MemberService implements UserDetailsService {
         return password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES;
     }
 
-    public void signUp(String email, String password, String name) {
+    static void checkPassword(String password) {
         if (isPasswordTooLong(password)) {
             throw ApiException.badRequest("비밀번호가 너무 깁니다. 한글로만 쓰면 24자까지 쓸 수 있습니다.");
         }
+    }
+
+    /** 이메일을 확인하지 않고 가입시킵니다. 메일을 보낼 수 없는 서버에서만 씁니다. */
+    public void signUp(String email, String password, String name) {
+        signUp(email, password, name, false);
+    }
+
+    void signUpVerified(String email, String password, String name) {
+        signUp(email, password, name, true);
+    }
+
+    private void signUp(String email, String password, String name, boolean verified) {
+        checkPassword(password);
         String normalized = normalize(email);
         if (memberRepository.existsByEmail(normalized)) {
             throw duplicateEmail();
         }
+        Member member = new Member(normalized, passwordEncoder.encode(password), name.strip());
+        if (verified) {
+            member.verifyEmail();
+        }
         try {
-            memberRepository.saveAndFlush(new Member(normalized, passwordEncoder.encode(password), name.strip()));
+            memberRepository.saveAndFlush(member);
         } catch (DataIntegrityViolationException e) {
             // 같은 이메일로 동시에 가입한 경우 유니크 제약이 막아 줍니다.
             throw duplicateEmail();
         }
     }
 
-    /** 이미 가입된 이메일은 관리자로 올리지 않습니다. 이메일 인증이 없어 본인인지 알 수 없기 때문입니다. */
+    @Transactional
+    void markEmailVerified(Long memberId) {
+        memberRepository.findForUpdate(memberId).orElseThrow().verifyEmail();
+    }
+
+    /** 메일로 받은 링크를 확인한 뒤에 부릅니다. 회원의 이메일을 돌려줍니다. */
+    @Transactional
+    String resetPassword(Long memberId, String password) {
+        checkPassword(password);
+        Member member = memberRepository.findForUpdate(memberId).orElseThrow();
+        member.changePassword(passwordEncoder.encode(password));
+        member.verifyEmail();
+        return member.getEmail();
+    }
+
+    /** 이미 가입된 이메일은 관리자로 올리지 않습니다. 이메일을 인증하지 않은 회원도 있어 본인인지 알 수 없기 때문입니다. */
     public void createAdmin(String email, String password) {
         String normalized = normalize(email);
         var existing = memberRepository.findByEmail(normalized);

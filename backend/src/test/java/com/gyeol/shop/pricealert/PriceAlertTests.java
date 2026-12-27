@@ -262,6 +262,18 @@ class PriceAlertTests {
         assertThat(mails(second)).hasSize(1);
     }
 
+    @Test
+    void 이메일을_인증하지_않은_회원에게는_사이트_안에서만_알린다() {
+        LoginMember member = member();
+        jdbc.update("update member set email_verified_at = null where id = ?", member.getId());
+        Long productId = product(50_000, 3);
+        alertService.request(member.getId(), option(productId), 40_000);
+        edit(productId, 40_000);
+        checker.check();
+        assertThat(only(member).reachedAt()).isNotNull();
+        assertThat(mails(member)).isEmpty();
+    }
+
     private List<String> mails(LoginMember member) {
         return jdbc.queryForList("select body from mail_message where recipient = ?", String.class, member.getUsername());
     }
@@ -303,6 +315,7 @@ class PriceAlertTests {
     private LoginMember member() {
         String email = UUID.randomUUID() + "@example.com";
         memberService.signUp(email, "test-pass-1", "테스터");
+        jdbc.update("update member set email_verified_at = utc_timestamp(6) where email = ?", email);
         return memberService.loadUserByUsername(email);
     }
 }

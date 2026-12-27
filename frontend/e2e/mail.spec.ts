@@ -1,9 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { openProduct, signInAsAdmin, signUp } from "./helpers";
-
-/** bootTestRun이 함께 켜는 메일 서버. 메일을 밖으로 보내지 않고 받아 두기만 합니다. */
-const MAILPIT = "http://localhost:8025/api/v1";
+import { MAILPIT, openProduct, signInAsAdmin, signUp } from "./helpers";
 
 test("재입고되면 메일이 가고 관리자가 보낸 기록을 본다", async ({ page, browser, request }) => {
   const name = `메일 셔츠 ${randomUUID().slice(0, 8)}`;

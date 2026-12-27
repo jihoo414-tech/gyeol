@@ -90,6 +90,18 @@ class LoginTests {
     }
 
     @Test
+    void 메일을_쓰지_않는_서버에서는_비밀번호_찾기와_이메일_인증을_할_수_없다고_알린다() throws Exception {
+        String email = member("nomail");
+        mvc.perform(post("/api/auth/password-reset").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"%s"}""".formatted(email)))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.message", containsString("메일")));
+        var session = login(email, PASSWORD).andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
+        mvc.perform(get("/api/email-verification").cookie(session)).andExpect(jsonPath("$.available").value(false));
+        mvc.perform(post("/api/email-verification").cookie(session).with(csrf()))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
     void 이메일이_길어도_로그인하고_읽지_못하는_세션은_로그아웃으로_본다() throws Exception {
         String email = "a".repeat(60) + "@" + "b".repeat(60) + "." + "c".repeat(60) + ".com";
         memberService.signUp(email, PASSWORD, "테스터");

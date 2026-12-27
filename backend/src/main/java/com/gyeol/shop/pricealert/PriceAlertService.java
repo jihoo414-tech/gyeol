@@ -121,8 +121,10 @@ public class PriceAlertService {
                 continue;
             }
             count++;
-            mails.computeIfAbsent(new Recipient(alert.email(), alert.productId(), alert.productName(), alert.brand(),
-                    price), r -> new ArrayList<>()).add(alert.size());
+            if (alert.emailVerified()) {
+                mails.computeIfAbsent(new Recipient(alert.email(), alert.productId(), alert.productName(),
+                        alert.brand(), price), r -> new ArrayList<>()).add(alert.size());
+            }
         }
         if (mailOutbox.isEnabled()) {
             // 내용이 같은 메일끼리 모아 한꺼번에 저장합니다.
