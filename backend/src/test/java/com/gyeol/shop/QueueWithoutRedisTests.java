@@ -10,6 +10,7 @@ import com.gyeol.shop.product.LimitedRelease;
 import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.queue.QueueService;
 import com.gyeol.shop.queue.QueueService.Status;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ class QueueWithoutRedisTests {
 
     @Autowired AdminProductService productService;
     @Autowired QueueService queueService;
+    @Autowired MeterRegistry registry;
 
     @Test
     void Redis에_연결하지_못하면_바로_입장시킨다() {
@@ -44,5 +46,6 @@ class QueueWithoutRedisTests {
         assertThat(queueService.join(1L, id).status()).isEqualTo(Status.ADMITTED);
         assertThatCode(() -> queueService.requirePass(1L, List.of(id))).doesNotThrowAnyException();
         assertThatCode(() -> queueService.leave(1L, List.of(id))).doesNotThrowAnyException();
+        assertThat(registry.get("gyeol.queue.down").gauge().value()).isEqualTo(1);
     }
 }

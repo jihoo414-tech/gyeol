@@ -6,6 +6,8 @@ import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
 import com.gyeol.shop.queue.QueueStore.Place;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -56,13 +58,15 @@ public class QueueService {
     }
 
     QueueService(QueueStore store, QueueProperties properties, ProductRepository productRepository,
-                 ProductOptionRepository optionRepository) {
+                 ProductOptionRepository optionRepository, MeterRegistry registry) {
         this.store = store;
         this.properties = properties;
         this.productRepository = productRepository;
         this.optionRepository = optionRepository;
         this.soldOut = Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(1)).maximumSize(1000)
                 .build(id -> !optionRepository.existsInStock(id));
+        Gauge.builder("gyeol.queue.down", () -> down.get() ? 1 : 0)
+                .description("Redis에 연결하지 못해 대기열 없이 판매하는 중이면 1").register(registry);
     }
 
     public QueueResponse join(Long memberId, Long productId) {

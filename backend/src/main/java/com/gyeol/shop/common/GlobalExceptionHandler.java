@@ -1,5 +1,6 @@
 package com.gyeol.shop.common;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.filter.ServerHttpObservationFilter;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
@@ -36,7 +38,9 @@ public class GlobalExceptionHandler {
     /** 같은 데이터를 바꾸는 요청이 겹쳐 DB가 한쪽을 되돌린 경우입니다. 바뀐 것이 없으므로 다시 시도하면 됩니다. */
     @ExceptionHandler(ConcurrencyFailureException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    ErrorResponse handleConcurrency(ConcurrencyFailureException e) {
+    ErrorResponse handleConcurrency(ConcurrencyFailureException e, HttpServletRequest request) {
+        // 화면에는 재고 부족과 같은 409로 나가므로, 지표와 추적에서 구분되도록 예외를 남깁니다.
+        ServerHttpObservationFilter.findObservationContext(request).ifPresent(context -> context.setError(e));
         return new ErrorResponse("다른 요청과 겹쳤습니다. 다시 시도해 주세요.");
     }
 

@@ -1,0 +1,69 @@
+# 손님이 겪는 문제(접속, 오류, 느림)를 먼저 알리고, 그 원인이 되는 DB 연결과 메모리를 함께 봅니다.
+# 고치면 alerts.test.yml도 함께 고칩니다. 기준 값은 가정한 것입니다.
+groups:
+  - name: gyeol
+    rules:
+      - alert: 서버_응답_없음
+        expr: up{job="gyeol-backend"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }} 서버가 30초 넘게 응답하지 않습니다."
+      - alert: 요청_처리_불가
+        # DB가 멈추면 요청이 끝나지 않아 오류율과 응답 시간에 늦게 나타납니다. 그래서 밖에서 준비 상태를 직접 물어봅니다.
+        expr: probe_success{job="gyeol-ready"} == 0 unless on (instance) up{job="gyeol-backend"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }} 서버는 켜져 있지만 30초 넘게 요청을 받을 준비가 되지 않았습니다. DB를 확인하세요."
+      - alert: 서버_오류_증가
+        # 요청이 적을 때 한 번의 실패로 울리지 않도록 건수도 봅니다.
+        expr: |
+          sum(rate(http_server_requests_seconds_count{status=~"5.."}[2m]))
+            / sum(rate(http_server_requests_seconds_count[2m])) > 0.05
+          and sum(increase(http_server_requests_seconds_count{status=~"5.."}[2m])) > 5
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "최근 2분 요청의 {{ $value | humanizePercentage }}가 서버 오류로 실패했습니다."
+      - alert: 응답_느림
+        # 관리자 매출처럼 원래 오래 걸리는 화면과 사진 올리기는 뺍니다.
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri!~"/api/(admin|partner)/.*|/api/images.*"}[5m]))) > 1
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "고객 요청의 p95 응답 시간이 {{ $value | humanizeDuration }}입니다."
+      - alert: DB_연결_부족
+        expr: hikaricp_connections_pending > 0
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}에서 {{ $value }}개 요청이 DB 연결을 기다립니다. 느린 SQL이나 오래 잡힌 잠금을 확인하세요."
+      - alert: DB_잠금_충돌
+        # 화면에는 409로 나가 서버 오류로 세지 않으므로 따로 봅니다.
+        expr: sum(increase(http_server_requests_seconds_count{exception=~".*(Lock|Concurrency|Deadlock).*"}[5m])) > 5
+        labels: {severity: warning}
+        annotations:
+          summary: "최근 5분에 잠금 충돌로 요청 {{ $value | humanize }}개가 되돌려졌습니다."
+      - alert: 메모리_부족
+        # 청소(GC) 뒤에도 남아 있는 양이라 잠깐 늘어난 것은 세지 않습니다.
+        expr: jvm_memory_usage_after_gc > 0.9
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}의 메모리가 정리한 뒤에도 {{ $value | humanizePercentage }} 차 있습니다."
+      - alert: 메일_밀림
+        # 몇 번 실패해 다시 보내기를 기다리는 것은 정상이라, 오래 밀렸을 때만 알립니다. 주문에는 영향이 없습니다.
+        expr: max(gyeol_mail_oldest_pending_seconds) > 600
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "가장 오래된 메일이 {{ $value | humanizeDuration }}째 나가지 못했습니다. 관리자 메일 화면에서 오류를 확인하세요."
+      - alert: 대기열_꺼짐
+        # 판매는 계속되지만 한정 발매 때 요청이 그대로 DB에 몰립니다.
+        expr: max(gyeol_queue_down) == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Redis에 연결하지 못해 한정 발매를 대기열 없이 판매하고 있습니다."

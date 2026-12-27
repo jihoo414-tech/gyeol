@@ -55,6 +55,7 @@
 | 프론트엔드 | Next.js 16, TypeScript, Tailwind CSS 4 |
 | 백엔드 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA, Lombok |
 | DB | MySQL 9.7, Flyway |
+| 모니터링 | Micrometer, OpenTelemetry, Prometheus, Tempo, Grafana |
 | 대기열 | Redis 8 (한정 발매에만 사용) |
 | 테스트 | JUnit, Testcontainers, Mailpit(메일 확인), Spring Modulith(모듈 경계 검사), Playwright |
 
@@ -63,6 +64,9 @@ flowchart LR
   B["브라우저"] -->|"화면, /api 요청"| N["Next.js (3000)"]
   N -->|"/api 요청 전달, 상품 화면용 조회"| S["Spring Boot (8080)"]
   S --> D[(MySQL)]
+  P["Prometheus"] -->|"지표 (8081)"| S
+  S -->|"추적"| T["Tempo"]
+  G["Grafana (3001)"] --> P & T
   S -->|"한정 발매 대기열"| R[(Redis)]
   S -->|"저장해 둔 메일 발송"| M["메일 서버(SMTP)"]
 ```
@@ -84,6 +88,7 @@ backend/src/main/java/com/gyeol/shop/
   sales, settlement         매출 현황, 브랜드 정산
   mail                      보낼 메일 저장, 발송과 재시도
   partner                   브랜드 담당자와 초대, 담당자용 API
+  monitoring                주문 지표, 추적 번호
   config, common            보안 설정, 샘플 데이터, 오류 응답
 backend/src/main/resources/db/migration/   테이블 변경 기록
 
@@ -93,17 +98,19 @@ frontend/src/
   lib/                      API 호출, 타입, 표시 형식
 frontend/e2e/               브라우저 테스트
 loadtest/                   부하 테스트와 개선 전후 수치
+monitoring/                 대시보드, 경보, 확인한 결과
 ```
 
 ### 코드를 고칠 때 지킬 점
 
 - **모듈 경계**: `com.gyeol.shop` 바로 아래 폴더를 하나의 모듈로 봅니다. 모듈끼리 서로 돌아가며 참조하면 `ModuleTests`가 실패합니다. JPQL 문자열 안의 참조는 검사하지 못하므로 직접 확인해야 합니다. 이미 나를 쓰는 모듈에 알릴 일은 이벤트로, 물어볼 일은 인터페이스로 풀어냅니다.
-- **이벤트**: 아래 이벤트는 낸 쪽의 트랜잭션 안에서 바로 처리되고, 받는 쪽이 실패하면 함께 취소됩니다. 받는 쪽도 행을 잠그므로 이벤트를 내는 위치를 옮길 때는 잠그는 순서를 확인합니다.
+- **이벤트**: 아래 이벤트는 `OrderPlaced`를 빼고 낸 쪽의 트랜잭션 안에서 바로 처리되고, 받는 쪽이 실패하면 함께 취소됩니다. 받는 쪽도 행을 잠그므로 이벤트를 내는 위치를 옮길 때는 잠그는 순서를 확인합니다.
 
   | 이벤트 | 내는 때 | 받는 쪽 |
   |---|---|---|
   | `OptionsReplenished` | 재고나 판매 상태가 바뀜 | `restock`: 재입고 알림 |
   | `OrderDelivered`, `ProductReturned` | 한 브랜드 상품의 배송 완료, 반품 완료 | `review`: 리뷰 적립금 |
+  | `OrderPlaced` | 주문 저장 | `monitoring`: 커밋된 뒤에 주문 수와 결제 금액 지표 |
 
 - **잠그는 순서**: 주문은 재고, 쿠폰, 적립금을 한 트랜잭션에서 바꾸고 행을 잠가 초과 판매와 중복 주문을 막습니다. 서로 기다리다 멈추지 않도록 장바구니나 주문, 재고, 쿠폰, 회원, 상품 순서로 잠급니다.
 - **한정 발매 대기열**: Redis는 담기와 주문에 들어오는 회원 수만 조절합니다. 재고와 구매 제한은 그대로 위의 DB 잠금이 지키므로, Redis가 꺼지면 대기열 없이 판매를 계속합니다. 줄 서기와 입장은 `redis/enter-queue.lua` 한 번으로 처리해 서버가 여러 대여도 정원을 넘지 않습니다. 대기열 확인은 주문 트랜잭션 밖에서 합니다. 순서 확인 주소는 로그인 대신 대기표만 보고 DB의 세션을 읽지 않습니다.
@@ -112,6 +119,7 @@ loadtest/                   부하 테스트와 개선 전후 수치
 - **로그인과 권한**: 세션 쿠키로 로그인하고 세션은 MySQL에 저장합니다. 마지막 접속 시각은 5분에 한 번만 저장합니다. `LoginMember`를 고쳐 배포하면 그전에 로그인한 회원은 다시 로그인해야 합니다. 바꾸는 요청에는 CSRF 토큰이 필요합니다. `/api/admin`은 관리자만 쓸 수 있습니다. 규칙은 `SecurityConfig`에 있습니다.
 - **브랜드 담당자**: `/api/partner`는 요청마다 DB에서 담당 브랜드를 확인합니다. 번호를 받는 주소를 추가하면 자기 브랜드의 것인지 확인하고 `PartnerTests`의 주소 목록에도 넣습니다. 상품, 매출, 정산, 반품, 문의 화면은 관리자와 같은 부품을 쓰고 주소 앞부분만 `useManageArea`로 바꿉니다.
 - **주문과 배송**: 주문 하나는 브랜드마다 배송(`Shipment`)으로 나뉩니다. 배송이 하나인 주문은 담당자나 관리자가, 둘 이상인 주문은 관리자가 모든 배송을 함께 다음 단계로 넘깁니다. 예전에 브랜드마다 따로 배송하던 주문은 늦은 배송부터 넘겨 따라잡게 합니다. 지난 주문이 어느 브랜드의 것인지는 상품이 아니라 배송의 브랜드로 봅니다.
+- **지표와 추적**: 지표 이름표에는 회원 번호나 이메일처럼 값이 끝없이 늘어나는 것을 넣지 않습니다. SQL에 들어간 값은 개인정보일 수 있어 추적에 남기지 않습니다. 지표 이름을 바꾸면 `monitoring`의 대시보드와 경보도 함께 고칩니다.
 - **필터 항목**: 상품 목록에서 고를 수 있는 브랜드, 사이즈, 가격 범위는 `FilterOptionService`가 1분 동안 기억합니다. 상품, 가격, 재고처럼 틀리면 안 되는 값은 기억하지 않습니다.
 - **매출 합계**: 상점 전체 매출은 그저께까지를 `sales_day`와 `sales_day_product`에 저장해 두고 읽습니다. 지난 주문의 상태나 반품을 바꾸는 코드를 추가하면 `OrderSalesChanged` 이벤트를 내야 합계를 다시 셉니다. DB에서 주문을 직접 고쳤다면 `UPDATE sales_day SET stale = 1`을 실행합니다.
 - **스냅 좋아요 수**: `snap.like_count`에 저장합니다. 좋아요를 바꿀 때는 스냅 행을 먼저 잠그고 수도 함께 바꿉니다.
@@ -290,7 +298,21 @@ npm run dev
 
 http://localhost:3000 에서 확인합니다. 백엔드 주소가 다르면 `BACKEND_URL` 환경 변수로 지정합니다.
 
-### 3. 공개 서버에서 켤 때
+### 3. 모니터링 (선택)
+
+```powershell
+docker compose -f monitoring/compose.yml up -d
+```
+
+추적까지 보려면 백엔드를 켜기 전에 보낼 주소를 넣습니다. 지표는 넣지 않아도 보입니다.
+
+```powershell
+$env:MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT = 'http://localhost:4318/v1/traces'
+```
+
+http://localhost:3001 에서 대시보드를 봅니다. 보는 방법과 경보 기준은 [monitoring/README.md](monitoring/README.md)에 있습니다.
+
+### 4. 공개 서버에서 켤 때
 
 백엔드에 `SPRING_PROFILES_ACTIVE=prod`를 넣습니다. 그러면 샘플 상품과 쿠폰을 넣지 않고, 쿠키를 HTTPS에서만 보냅니다(`application-prod.yml`). HTTPS가 아닌 주소에서는 로그인할 수 없습니다.
 
@@ -300,12 +322,15 @@ http://localhost:3000 에서 확인합니다. 백엔드 주소가 다르면 `BAC
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | 백엔드 | MySQL 주소와 계정 |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | 백엔드 | 한정 발매 대기열용 Redis 주소. 없으면 대기열 없이 판매 |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 백엔드 | 처음 켤 때만. 관리자 계정이 만들어지면 지워도 됨 |
+| `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` | 백엔드 | 추적을 볼 때만. 추적 저장소 주소 |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | 백엔드 | 메일 발송 서비스의 SMTP 주소와 계정. STARTTLS를 쓰는 587 포트 기준. 비우면 메일을 보내지 않음 |
 | `MAIL_FROM`, `SITE_URL` | 백엔드 | 보내는 주소, 메일에 넣을 사이트 주소. 메일을 보내면 꼭 필요 |
 | `BACKEND_URL` | 프론트엔드 | 백엔드 주소. **빌드할 때**와 실행할 때 모두 필요 |
 
 - 이미 샘플이 들어간 DB에서는 샘플이 지워지지 않으므로 새 DB로 시작합니다.
-- 브라우저는 프론트엔드로만 접속하면 되므로 백엔드, MySQL, Redis는 외부에 열지 않는 것이 좋습니다.
+- 브라우저는 프론트엔드로만 접속하면 되므로 백엔드, MySQL, Redis는 외부에 열지 않는 것이 좋습니다. 특히 8081 포트는 로그인 없이 지표가 보이므로 열면 안 됩니다.
+- 서버가 켜졌는지는 8081 포트의 `/actuator/health/liveness`, 요청을 받아도 되는지는 `/actuator/health/readiness`로 확인합니다.
+- 로그는 한 줄에 JSON 하나로 남깁니다.
 - 가입할 때 이메일이 본인 것인지 확인하지 않습니다. 메일을 켜기 전에 이메일 인증을 넣지 않으면 남의 주소로 메일이 갈 수 있습니다.
 - 로그인 제한은 이메일 기준이라, 여러 이메일을 조금씩 시도하는 공격은 호스팅의 요청 제한 기능으로 막아야 합니다.
 
@@ -326,7 +351,11 @@ npm run e2e                       # Docker 필요
 
 `npm run e2e`는 백엔드와 프론트엔드를 켜고 브라우저로 주요 화면을 검사합니다. 8080과 3000 포트에 이미 켜 둔 서버가 있으면 그 서버를 그대로 쓰고, 테스트용 회원과 주문이 그 DB에 남습니다. 관리자 테스트는 `bootTestRun`으로 켠 서버에서만 통과합니다.
 
-PR을 올리거나 `main`에 병합하면 GitHub Actions가 백엔드 테스트와 빌드, 프론트엔드 린트와 빌드, 브라우저 테스트를 자동으로 실행합니다.
+```powershell
+docker run --rm --entrypoint promtool -v "${PWD}/monitoring:/m:ro" prom/prometheus:v3.17.0 test rules /m/alerts.test.yml   # 경보 규칙. 맨 위 폴더에서
+```
+
+PR을 올리거나 `main`에 병합하면 GitHub Actions가 백엔드 테스트와 빌드, 프론트엔드 린트와 빌드, 브라우저 테스트, 경보 규칙 검사를 자동으로 실행합니다.
 
 느린 구간을 재는 방법과 결과는 [loadtest/README.md](loadtest/README.md)에 있습니다.
 

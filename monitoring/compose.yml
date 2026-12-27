@@ -1,0 +1,43 @@
+# 로컬에서 지표, 추적, 대시보드를 봅니다. 내 컴퓨터에서만 열리고, 백엔드는 컨테이너 밖에서 켭니다.
+name: gyeol-monitoring
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      # 응답 시간 그래프의 점을 눌러 그 요청의 추적으로 넘어가게 합니다.
+      - --enable-feature=exemplar-storage
+    ports: ["127.0.0.1:9090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+  blackbox:
+    image: prom/blackbox-exporter:v0.30.0
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  tempo:
+    image: grafana/tempo:3.0.0
+    command: [-config.file=/etc/tempo.yml]
+    ports: ["127.0.0.1:4318:4318"]
+    volumes:
+      - ./tempo.yml:/etc/tempo.yml:ro
+      - tempo:/var/tempo
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports: ["127.0.0.1:3001:3000"]
+    environment:
+      # 내 컴퓨터에서만 열리므로 로그인 없이 봅니다. 공개 서버에서는 이대로 쓰지 않습니다.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/gyeol.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+volumes:
+  prometheus:
+  tempo:

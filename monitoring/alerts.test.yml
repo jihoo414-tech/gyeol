@@ -1,0 +1,155 @@
+# 경보가 울려야 할 때와 울리지 않아야 할 때를 확인합니다. CI에서도 실행합니다.
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - name: 서버가 꺼지면 30초 뒤에 울린다
+    interval: 15s
+    input_series:
+      - series: up{job="gyeol-backend", instance="a"}
+        values: 1x4 0x10
+    alert_rule_test:
+      - {eval_time: 1m, alertname: 서버_응답_없음}
+      - {eval_time: 1m30s, alertname: 서버_응답_없음}
+      - eval_time: 2m
+        alertname: 서버_응답_없음
+        exp_alerts:
+          - exp_labels: {severity: critical, job: gyeol-backend, instance: a}
+            exp_annotations: {summary: a 서버가 30초 넘게 응답하지 않습니다.}
+
+  - name: 요청의 10%가 실패하면 울린다
+    interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_count{status="200"}
+        values: 0+90x40
+      - series: http_server_requests_seconds_count{status="500"}
+        values: 0+10x40
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: 서버_오류_증가
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: 최근 2분 요청의 10%가 서버 오류로 실패했습니다.}
+
+  - name: 요청이 거의 없을 때 한 번 실패한 것으로는 울리지 않는다
+    interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_count{status="200"}
+        values: 0+1x40
+      - series: http_server_requests_seconds_count{status="500"}
+        values: 0x10 1x30
+    alert_rule_test:
+      - {eval_time: 3m, alertname: 서버_오류_증가}
+      - {eval_time: 4m, alertname: 서버_오류_증가}
+
+  - name: 고객 요청이 느리면 울리고 관리자 매출이 느린 것으로는 울리지 않는다
+    interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_bucket{uri="/api/orders", instance="slow", le="1.0"}
+        values: 0x40
+      - series: http_server_requests_seconds_bucket{uri="/api/orders", instance="slow", le="2.0"}
+        values: 0+10x40
+      - series: http_server_requests_seconds_bucket{uri="/api/orders", instance="slow", le="+Inf"}
+        values: 0+10x40
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: 응답_느림
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: 고객 요청의 p95 응답 시간이 1.95s입니다.}
+  - interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_bucket{uri="/api/admin/sales", le="1.0"}
+        values: 0x40
+      - series: http_server_requests_seconds_bucket{uri="/api/admin/sales", le="+Inf"}
+        values: 0+10x40
+    alert_rule_test:
+      - {eval_time: 8m, alertname: 응답_느림}
+
+  - name: 서버는 켜져 있는데 준비되지 않으면 울리고, 서버가 꺼졌으면 겹쳐 울리지 않는다
+    interval: 15s
+    input_series:
+      - series: up{job="gyeol-backend", instance="a"}
+        values: 1x20
+      - series: probe_success{job="gyeol-ready", instance="a"}
+        values: 1x4 0x16
+      - series: up{job="gyeol-backend", instance="b"}
+        values: 0x20
+      - series: probe_success{job="gyeol-ready", instance="b"}
+        values: 0x20
+    alert_rule_test:
+      - {eval_time: 1m30s, alertname: 요청_처리_불가}
+      - eval_time: 2m
+        alertname: 요청_처리_불가
+        exp_alerts:
+          - exp_labels: {severity: critical, job: gyeol-ready, instance: a}
+            exp_annotations: {summary: a 서버는 켜져 있지만 30초 넘게 요청을 받을 준비가 되지 않았습니다. DB를 확인하세요.}
+
+  - name: DB 연결을 잠깐 기다린 것으로는 울리지 않는다
+    interval: 15s
+    input_series:
+      - series: hikaricp_connections_pending{instance="a", pool="p"}
+        values: 0x4 3 0x10 3x10
+    alert_rule_test:
+      - {eval_time: 1m30s, alertname: DB_연결_부족}
+      - eval_time: 5m
+        alertname: DB_연결_부족
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a, pool: p}
+            exp_annotations: {summary: a에서 3개 요청이 DB 연결을 기다립니다. 느린 SQL이나 오래 잡힌 잠금을 확인하세요.}
+
+  - name: 잠금 충돌만 세고 재고 부족은 세지 않는다
+    interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_count{status="409", exception="none"}
+        values: 0+50x40
+    alert_rule_test:
+      - {eval_time: 6m, alertname: DB_잠금_충돌}
+  - interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_count{status="409", exception="CannotAcquireLockException"}
+        values: 0+1x40
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DB_잠금_충돌
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: 최근 5분에 잠금 충돌로 요청 20개가 되돌려졌습니다.}
+
+  - name: 정리한 뒤에도 메모리가 차 있으면 5분 뒤에 울린다
+    interval: 15s
+    input_series:
+      - series: jvm_memory_usage_after_gc{instance="a"}
+        values: 0.95x40
+    alert_rule_test:
+      - {eval_time: 4m, alertname: 메모리_부족}
+      - eval_time: 6m
+        alertname: 메모리_부족
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a}
+            exp_annotations: {summary: a의 메모리가 정리한 뒤에도 95% 차 있습니다.}
+
+  - name: 메일이 10분 넘게 밀린 채 5분이 지나면 울린다
+    interval: 15s
+    input_series:
+      - series: gyeol_mail_oldest_pending_seconds{instance="a"}
+        values: 0+15x80
+    alert_rule_test:
+      - {eval_time: 14m, alertname: 메일_밀림}
+      - eval_time: 16m
+        alertname: 메일_밀림
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: 가장 오래된 메일이 16m 0s째 나가지 못했습니다. 관리자 메일 화면에서 오류를 확인하세요.}
+
+  - name: 대기열이 1분 넘게 꺼져 있으면 울린다
+    interval: 15s
+    input_series:
+      - series: gyeol_queue_down{instance="a"}
+        values: 0x4 1x20
+    alert_rule_test:
+      - {eval_time: 1m30s, alertname: 대기열_꺼짐}
+      - eval_time: 3m
+        alertname: 대기열_꺼짐
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: Redis에 연결하지 못해 한정 발매를 대기열 없이 판매하고 있습니다.}

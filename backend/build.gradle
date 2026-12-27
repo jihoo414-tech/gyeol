@@ -18,19 +18,27 @@ repositories {
 }
 
 dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
+	implementation('org.springframework.boot:spring-boot-starter-opentelemetry') {
+		// 지표는 Prometheus가 가져가므로 OTLP로 또 보내지 않습니다.
+		exclude group: 'io.micrometer', module: 'micrometer-registry-otlp'
+	}
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-session-jdbc'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'com.github.ben-manes.caffeine:caffeine'
+	// 추적에 SQL을 함께 남깁니다. 값은 남기지 않습니다.
+	implementation 'net.ttddyy.observation:datasource-micrometer-spring-boot:2.3.1'
 	// 메일 서버가 받는 사람을 거절했는지 구분할 때 씁니다.
 	implementation 'org.eclipse.angus:angus-mail'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'com.mysql:mysql-connector-j'
+	runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
 	runtimeOnly 'org.flywaydb:flyway-mysql'
 	annotationProcessor 'org.projectlombok:lombok'
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
