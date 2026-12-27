@@ -1,6 +1,9 @@
 package com.gyeol.shop.order;
 
+import com.gyeol.shop.order.OrderRepository.MemberPrice;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,4 +32,12 @@ public interface OrderReturnRepository extends JpaRepository<OrderReturn, Long> 
             select coalesce(sum(r.refundPrice), 0) from OrderReturn r join r.orderItem i join i.order o
             where o.member.id = :memberId and o.deliveredAt >= :since and r.status = COMPLETED""")
     long sumRefundPriceOfDelivered(Long memberId, Instant since);
+
+    /** sumRefundPriceOfDelivered를 여러 회원에 대해 한 번에 구합니다. 반품이 없는 회원은 빠집니다. */
+    @Query("""
+            select new com.gyeol.shop.order.OrderRepository$MemberPrice(o.member.id, sum(r.refundPrice))
+            from OrderReturn r join r.orderItem i join i.order o
+            where o.member.id in :memberIds and o.deliveredAt >= :since and r.status = COMPLETED
+            group by o.member.id""")
+    List<MemberPrice> sumRefundPricesOfDelivered(Collection<Long> memberIds, Instant since);
 }

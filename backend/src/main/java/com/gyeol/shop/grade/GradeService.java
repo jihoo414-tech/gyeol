@@ -8,7 +8,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +47,20 @@ public class GradeService implements GradeReader {
         return MemberGrade.of(purchasePrice(memberId));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, MemberGrade> gradesOf(Collection<Long> memberIds) {
+        Instant since = since();
+        var prices = new HashMap<Long, Long>();
+        memberIds.forEach(id -> prices.put(id, 0L));
+        orderRepository.sumDeliveredPrices(memberIds, since)
+                .forEach(sum -> prices.merge(sum.memberId(), sum.price(), Long::sum));
+        returnRepository.sumRefundPricesOfDelivered(memberIds, since)
+                .forEach(sum -> prices.merge(sum.memberId(), -sum.price(), Long::sum));
+        return prices.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> MemberGrade.of(e.getValue())));
+    }
+
     @Transactional(readOnly = true)
     public GradeResponse get(Long memberId) {
         long price = purchasePrice(memberId);
@@ -51,8 +69,12 @@ public class GradeService implements GradeReader {
     }
 
     private long purchasePrice(Long memberId) {
-        Instant since = ZonedDateTime.now(ZONE).minusMonths(PERIOD_MONTHS).toInstant();
+        Instant since = since();
         return orderRepository.sumDeliveredPrice(memberId, since)
                 - returnRepository.sumRefundPriceOfDelivered(memberId, since);
+    }
+
+    private static Instant since() {
+        return ZonedDateTime.now(ZONE).minusMonths(PERIOD_MONTHS).toInstant();
     }
 }

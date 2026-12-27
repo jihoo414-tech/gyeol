@@ -73,8 +73,7 @@ export function Header() {
                 <Link href="/points" className="py-2 hover:text-cobalt">
                   적립금
                 </Link>
-                <Link href="/restock-alerts" className="py-2 hover:text-cobalt">
-                  <span className="sr-only">재입고 </span>
+                <Link href="/alerts" className="py-2 hover:text-cobalt">
                   알림
                   {unreadAlerts > 0 && <span className="font-semibold text-cobalt"> {unreadAlerts}</span>}
                 </Link>

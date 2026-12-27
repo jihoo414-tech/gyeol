@@ -10,6 +10,7 @@ import { LEFT_QUEUE, useQueue } from "@/components/use-queue";
 import { api, ApiError, errorMessage, loginHref, needsLogin } from "@/lib/client-api";
 import { koreanDateTime, koreanTime } from "@/lib/format";
 import type { ProductOption, Release, RestockAlert } from "@/lib/types";
+import { PriceAlertBox } from "./price-alert-box";
 
 type Props = { productId: number; options: ProductOption[]; release: Release | null };
 
@@ -93,7 +94,7 @@ export function BuyBox({ productId, options, release }: Props) {
           : {
               ok: true,
               text: `${option.size} 사이즈가 들어오면 알려 드리겠습니다.`,
-              link: { href: "/restock-alerts", label: "알림 보기" },
+              link: { href: "/alerts", label: "알림 보기" },
             },
       );
     });
@@ -178,6 +179,7 @@ export function BuyBox({ productId, options, release }: Props) {
           </Link>
         )}
       </p>
+      <PriceAlertBox productId={productId} selected={selected} />
     </div>
   );
 }
