@@ -1,5 +1,6 @@
 package com.gyeol.shop.product;
 
+import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.product.AdminProductService.AdminProduct;
 import com.gyeol.shop.product.AdminProductService.AdminProductDetail;
@@ -25,7 +26,7 @@ public class AdminProductController {
     private final AdminProductService productService;
 
     public record ProductInfo(
-            @NotBlank(message = "브랜드를 입력해 주세요.")
+            /* 브랜드 담당자는 보내지 않습니다. 보내도 쓰지 않고 자기 브랜드로 정합니다. */
             @Size(max = 50, message = "브랜드는 50자 이하로 입력해 주세요.") String brand,
             @NotBlank(message = "상품 이름을 입력해 주세요.")
             @Size(max = 100, message = "상품 이름은 100자 이하로 입력해 주세요.") String name,
@@ -39,6 +40,13 @@ public class AdminProductController {
             @NotNull(message = "색상을 선택해 주세요.")
             @Pattern(regexp = "#[0-9a-fA-F]{6}", message = "색상 형식이 올바르지 않습니다.") String colorHex) {
         ProductForm toForm() {
+            if (brand == null || brand.isBlank()) {
+                throw ApiException.badRequest("브랜드를 입력해 주세요.");
+            }
+            return toForm(brand);
+        }
+
+        public ProductForm toForm(String brand) {
             return new ProductForm(brand, name, subCategory, description, listPrice, discountRate, colorHex);
         }
     }
@@ -55,7 +63,7 @@ public class AdminProductController {
             @NotNull(message = "1인당 구매 수량을 입력해 주세요.")
             @Min(value = 1, message = "1인당 구매 수량은 1개 이상이어야 합니다.")
             @Max(value = 99, message = "1인당 구매 수량은 99개까지 정할 수 있습니다.") Integer limitPerMember) {
-        LimitedRelease toRelease() {
+        public LimitedRelease toRelease() {
             return new LimitedRelease(opensAt, limitPerMember);
         }
     }
@@ -66,6 +74,14 @@ public class AdminProductController {
             @NotEmpty(message = "사이즈를 하나 이상 입력해 주세요.")
             @Size(max = 30, message = "사이즈는 30개까지 넣을 수 있습니다.") List<@NotNull @Valid OptionRequest> options,
             @Valid ReleaseRequest release) {
+        public List<NewOption> newOptions() {
+            return options.stream().map(o -> new NewOption(o.size(), o.stock())).toList();
+        }
+
+        /** 일반 상품이면 null입니다. */
+        public LimitedRelease newRelease() {
+            return release == null ? null : release.toRelease();
+        }
     }
 
     public record OnSaleRequest(@NotNull(message = "판매 상태를 선택해 주세요.") Boolean onSale) {
@@ -88,7 +104,7 @@ public class AdminProductController {
     @GetMapping("/products")
     public PageResponse<AdminProduct> list(@RequestParam(defaultValue = "") String q,
                                            @RequestParam(defaultValue = "0") int page) {
-        return productService.list(q, page);
+        return productService.list(null, q, page);
     }
 
     @GetMapping("/products/{id}")
@@ -99,9 +115,8 @@ public class AdminProductController {
     @PostMapping("/products")
     @ResponseStatus(HttpStatus.CREATED)
     public ProductCreated create(@Valid @RequestBody CreateRequest request) {
-        return new ProductCreated(productService.create(request.product().toForm(), request.options().stream()
-                .map(o -> new NewOption(o.size(), o.stock())).toList(),
-                request.release() == null ? null : request.release().toRelease()));
+        return new ProductCreated(productService.create(request.product().toForm(), request.newOptions(),
+                request.newRelease()));
     }
 
     @PutMapping("/products/{id}")

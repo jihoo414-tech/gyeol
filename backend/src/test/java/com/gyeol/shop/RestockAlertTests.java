@@ -48,6 +48,7 @@ class RestockAlertTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
+    @Autowired TestShipping shipping;
     @Autowired ReturnService returnService;
     @Autowired RestockAlertService alertService;
     @Autowired ProductRepository productRepository;
@@ -135,7 +136,7 @@ class RestockAlertTests {
             Long orderId = buy(buyer, optionId);
             alertService.request(waiting.getId(), optionId);
             for (var next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED)) {
-                orderService.changeStatus(orderId, next);
+                shipping.changeStatus(orderId, next);
             }
             Long itemId = orderService.get(buyer.getId(), orderId).items().getFirst().id();
             Long returnId = returnService.request(buyer.getId(), orderId, itemId, 1, reason, null, null);

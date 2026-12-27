@@ -62,6 +62,11 @@ export function Header() {
                     관리
                   </Link>
                 )}
+                {member.brand && (
+                  <Link href="/partner/orders" className="py-2 font-semibold text-cobalt">
+                    브랜드 관리
+                  </Link>
+                )}
                 <Link href="/orders" className="py-2 hover:text-cobalt">
                   주문 내역
                 </Link>

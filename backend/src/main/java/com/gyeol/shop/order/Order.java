@@ -3,12 +3,13 @@ package com.gyeol.shop.order;
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.coupon.MemberCoupon;
 import com.gyeol.shop.member.Member;
+import com.gyeol.shop.product.Brand;
 import com.gyeol.shop.product.ProductOption;
 import jakarta.persistence.*;
 import java.math.BigInteger;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.ToLongFunction;
 import lombok.*;
@@ -21,9 +22,6 @@ import lombok.*;
         @Index(name = "idx_orders_ordered_at", columnList = "orderedAt")})
 public class Order {
 
-    /** 배송이 끝난 뒤 반품과 교환을 신청할 수 있는 기간 */
-    static final Duration RETURN_PERIOD = Duration.ofDays(7);
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -32,6 +30,7 @@ public class Order {
     @JoinColumn(name = "member_id")
     private Member member;
 
+    /** 취소하지 않았으면 가장 늦은 배송의 상태입니다. 상태로 찾고 매출을 세는 데 쓰려고 저장해 둡니다. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private OrderStatus status;
@@ -72,8 +71,12 @@ public class Order {
     @Column(nullable = false)
     private Instant orderedAt;
 
-    /** 배송이 끝나지 않았으면 null입니다. */
+    /** 모든 브랜드의 배송이 끝난 시각. 하나라도 남았으면 null입니다. */
     private Instant deliveredAt;
+
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    private List<Shipment> shipments = new ArrayList<>();
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
@@ -89,9 +92,18 @@ public class Order {
     }
 
     public void addItem(ProductOption option, int quantity) {
-        OrderItem item = new OrderItem(this, option, quantity);
+        OrderItem item = new OrderItem(this, shipmentOf(option.getProduct().getBrand()), option, quantity);
         items.add(item);
         totalPrice += item.getLinePrice();
+    }
+
+    private Shipment shipmentOf(Brand brand) {
+        return shipments.stream().filter(s -> s.getBrand().getId().equals(brand.getId())).findFirst()
+                .orElseGet(() -> {
+                    Shipment shipment = new Shipment(this, brand);
+                    shipments.add(shipment);
+                    return shipment;
+                });
     }
 
     /** 상품을 모두 담은 뒤에 불러야 합니다. */
@@ -121,37 +133,32 @@ public class Order {
         this.rewardPoints = rewardPoints;
     }
 
-    void changeStatus(OrderStatus next) {
-        if (!status.canChangeTo(next)) {
-            throw ApiException.conflict("주문 상태가 이미 바뀌었거나 바꿀 수 없는 단계입니다. 새로고침해 주세요.");
-        }
-        status = next;
-        if (next == OrderStatus.DELIVERED) {
-            deliveredAt = Instant.now();
+    /** 배송 하나를 다음 단계로 넘기고, 주문의 상태를 가장 늦은 배송에 맞춥니다. */
+    void changeStatus(Shipment shipment, OrderStatus next) {
+        shipment.changeStatus(next);
+        status = shipments.stream().map(Shipment::getStatus).min(Comparator.naturalOrder()).orElseThrow();
+        if (status == OrderStatus.DELIVERED) {
+            deliveredAt = shipment.getDeliveredAt();
         }
     }
 
-    /** 배송이 끝나지 않았으면 null입니다. */
-    public Instant getReturnableUntil() {
-        return deliveredAt == null ? null : deliveredAt.plus(RETURN_PERIOD);
-    }
-
-    boolean isReturnable() {
-        return status == OrderStatus.DELIVERED && Instant.now().isBefore(getReturnableUntil());
+    /** 결제가 하나라서 일부만 취소하지 않습니다. 한 브랜드라도 배송을 시작했으면 취소할 수 없습니다. */
+    boolean canCancel() {
+        return shipments.stream().allMatch(s -> s.getStatus().canCancel());
     }
 
     /** exchangeSize가 있으면 교환, null이면 반품입니다. */
     OrderReturn requestReturn(Long orderItemId, int quantity, ReturnReason reason, String detail, String exchangeSize) {
         String kind = exchangeSize == null ? "반품" : "교환";
-        if (status != OrderStatus.DELIVERED) {
-            throw ApiException.conflict("배송이 끝난 주문만 %s할 수 있습니다.".formatted(kind));
-        }
-        if (!isReturnable()) {
-            throw ApiException.conflict("%s 신청 기간이 지났습니다. 배송 완료 후 %d일까지 신청할 수 있습니다."
-                    .formatted(kind, RETURN_PERIOD.toDays()));
-        }
         OrderItem item = items.stream().filter(i -> i.getId().equals(orderItemId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("주문한 상품을 찾을 수 없습니다."));
+        if (item.getShipment().getStatus() != OrderStatus.DELIVERED) {
+            throw ApiException.conflict("배송이 끝난 상품만 %s할 수 있습니다.".formatted(kind));
+        }
+        if (!item.getShipment().isReturnable()) {
+            throw ApiException.conflict("%s 신청 기간이 지났습니다. 배송 완료 후 %d일까지 신청할 수 있습니다."
+                    .formatted(kind, Shipment.RETURN_PERIOD.toDays()));
+        }
         if (quantity > item.getUnreturnedQuantity()) {
             throw ApiException.conflict("%s할 수 있는 수량은 %d개입니다.".formatted(kind, item.getUnreturnedQuantity()));
         }
@@ -189,7 +196,7 @@ public class Order {
 
     /**
      * 완료한 반품 때문에 되돌릴 구매 적립금입니다. 환불하고 남은 결제 금액의 비율만큼만 남기므로,
-     * 전부 반품하면 쌓은 적립금을 모두 되돌립니다.
+     * 전부 반품하면 쌓은 적립금을 모두 되돌립니다. 다른 브랜드의 배송이 남아 아직 쌓지 않았으면 쌓을 때 뺍니다.
      */
     long revokePoints(OrderReturn completed) {
         if (rewardPoints == 0) {
@@ -203,15 +210,22 @@ public class Order {
         return completed.getRevokedPoints();
     }
 
+    /** 배송이 모두 끝났을 때 쌓을 적립금. 그전에 먼저 받은 상품을 반품했으면 그만큼 뺍니다. */
+    long earnedPoints() {
+        return rewardPoints - items.stream().flatMap(i -> i.getReturns().stream())
+                .mapToLong(OrderReturn::getRevokedPoints).sum();
+    }
+
     /** 주문 금액과 쿠폰 이름은 내역으로 남깁니다. */
     void cancel() {
         if (status == OrderStatus.CANCELED) {
             throw ApiException.conflict("이미 취소한 주문입니다.");
         }
-        if (!status.canCancel()) {
+        if (!canCancel()) {
             throw ApiException.conflict("배송을 시작한 주문은 취소할 수 없습니다.");
         }
         status = OrderStatus.CANCELED;
+        shipments.forEach(Shipment::cancel);
         if (memberCoupon != null) {
             memberCoupon.restore();
         }

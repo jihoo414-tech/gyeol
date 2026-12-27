@@ -47,6 +47,7 @@ class SalesTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
+    @Autowired TestShipping shipping;
     @Autowired ReturnService returnService;
     @Autowired CouponService couponService;
     @Autowired CouponRepository couponRepository;
@@ -85,7 +86,7 @@ class SalesTests {
         orderService.cancel(buyer.getId(), canceled);
         order(product, 1, null, "2020-03-10T03:00:00Z");
 
-        var report = salesService.report(day, day);
+        var report = salesService.report(day, day, null);
         assertThat(report.summary()).isEqualTo(
                 new SalesService.Summary(40000, 3000, 2000, 35000, 8333, 26667, 2, 1, 50000));
         // 반품률은 배송이 끝난 수량을 기준으로 합니다.
@@ -106,7 +107,7 @@ class SalesTests {
         order(product, 2, null, "2020-05-01T15:00:00Z"); // 한국 5월 2일 00:00
         order(product, 4, null, "2020-05-03T15:00:00Z"); // 한국 5월 4일 00:00
 
-        var report = salesService.report(LocalDate.of(2020, 5, 1), LocalDate.of(2020, 5, 3));
+        var report = salesService.report(LocalDate.of(2020, 5, 1), LocalDate.of(2020, 5, 3), null);
         assertThat(report.daily()).extracting(SalesService.DailySales::netSales).containsExactly(10000L, 20000L, 0L);
         assertThat(report.summary().netSales()).isEqualTo(30000);
     }
@@ -120,7 +121,7 @@ class SalesTests {
         orderService.cancel(buyer.getId(), order(product, 3, null, "2020-09-02T03:00:00Z"));
         order(product, 1, null, "2020-09-02T03:00:00Z");
 
-        var daily = salesService.report(LocalDate.of(2020, 9, 1), LocalDate.of(2020, 9, 2)).daily();
+        var daily = salesService.report(LocalDate.of(2020, 9, 1), LocalDate.of(2020, 9, 2), null).daily();
         assertThat(daily).containsExactly(new SalesService.DailySales(LocalDate.of(2020, 9, 1), 10000, 1),
                 new SalesService.DailySales(LocalDate.of(2020, 9, 2), 10000, 1));
     }
@@ -135,7 +136,7 @@ class SalesTests {
             order(id, 1, null, "2020-08-01T03:00:00Z");
         }
 
-        assertThat(salesService.report(day, day).topProducts())
+        assertThat(salesService.report(day, day, null).topProducts())
                 .extracting(SalesService.ProductSales::productId).containsExactly(expensive, newer, older);
     }
 
@@ -151,19 +152,19 @@ class SalesTests {
         deliver(orderId);
         returnService.complete(requestReturn(orderId));
 
-        assertThat(salesService.report(day, day).topProducts())
+        assertThat(salesService.report(day, day, null).topProducts())
                 .extracting(p -> p.productId()).containsExactly(many, few);
     }
 
     @Test
     void 판매_중인_상품의_품절_임박과_품절을_나눈다() {
-        var before = salesService.stock();
+        var before = salesService.stock(null);
         product(10000, 5);
         product(10000, 6);
         product(10000, 0);
         productService.changeOnSale(product(10000, 1), false);
 
-        var after = salesService.stock();
+        var after = salesService.stock(null);
         assertThat(after.low().total()).isEqualTo(before.low().total() + 1);
         assertThat(after.soldOut().total()).isEqualTo(before.soldOut().total() + 1);
         assertThat(after.low().options()).allMatch(o -> o.stock() >= 1 && o.stock() <= 5);
@@ -207,7 +208,7 @@ class SalesTests {
 
     private void deliver(Long orderId) {
         for (var next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED)) {
-            orderService.changeStatus(orderId, next);
+            shipping.changeStatus(orderId, next);
         }
     }
 

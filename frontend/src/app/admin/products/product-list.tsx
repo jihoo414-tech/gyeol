@@ -4,16 +4,18 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ErrorText } from "@/components/error-text";
 import { GarmentTile } from "@/components/garment";
+import { useManageArea } from "@/components/manage-area";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { koreanDateTime, won } from "@/lib/format";
 import { SUB_CATEGORIES, type AdminProduct, type Page } from "@/lib/types";
 
 export function AdminProductList() {
+  const area = useManageArea();
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const { data, error } = useMemberData<Page<AdminProduct>>(
-    `/api/admin/products?${new URLSearchParams({ q, page: String(page) })}`,
+    `/api${area}/products?${new URLSearchParams({ q, page: String(page) })}`,
   );
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -26,7 +28,7 @@ export function AdminProductList() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-4xl font-bold">상품 관리</h1>
-        <Link href="/admin/products/new" className="btn">
+        <Link href={`${area}/products/new`} className="btn">
           상품 등록
         </Link>
       </div>
@@ -46,7 +48,7 @@ export function AdminProductList() {
         <ul className="mt-6 border-t border-ink">
           {data.items.map(({ product, onSale, totalStock }) => (
             <li key={product.id} className="border-b border-line">
-              <Link href={`/admin/products/${product.id}`} className="flex items-center gap-4 py-3 hover:text-cobalt">
+              <Link href={`${area}/products/${product.id}`} className="flex items-center gap-4 py-3 hover:text-cobalt">
                 <GarmentTile product={product} sizes="64px" className="h-20 w-16 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm text-muted">

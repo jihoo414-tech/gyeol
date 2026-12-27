@@ -52,13 +52,29 @@ public class AdminProductService {
                                      List<OptionResponse> options, List<String> imageIds) {
     }
 
+    /** 브랜드 담당자가 상품을 보거나 바꾸기 전에 부릅니다. 다른 브랜드의 상품은 없는 것으로 봅니다. */
     @Transactional(readOnly = true)
-    public PageResponse<AdminProduct> list(String q, int page) {
+    public void requireBrand(Long id, Long brandId) {
+        if (!productRepository.existsByIdAndBrandId(id, brandId)) {
+            throw notFound();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void requireOptionBrand(Long optionId, Long brandId) {
+        if (!optionRepository.existsByIdAndProductBrandId(optionId, brandId)) {
+            throw optionNotFound();
+        }
+    }
+
+    /** brandId가 null이면 모든 브랜드의 상품입니다. */
+    @Transactional(readOnly = true)
+    public PageResponse<AdminProduct> list(Long brandId, String q, int page) {
         if (page < 0) {
             throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
         }
         var pageable = PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
-        return PageResponse.from(productRepository.searchAll(ProductController.toPattern(q), pageable)
+        return PageResponse.from(productRepository.searchAll(ProductController.toPattern(q), brandId, pageable)
                 .map(AdminProduct::from));
     }
 
@@ -140,7 +156,7 @@ public class AdminProductService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public int adjustStock(Long optionId, int change) {
         ProductOption option = optionRepository.findAllForUpdate(List.of(optionId)).stream().findFirst()
-                .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
+                .orElseThrow(AdminProductService::optionNotFound);
         option.adjustStock(change);
         events.publishEvent(new OptionsReplenished(List.of(optionId)));
         return option.getStock();
@@ -177,7 +193,7 @@ public class AdminProductService {
 
     private Product find(Long id) {
         return productRepository.findWithDetailsById(id)
-                .orElseThrow(() -> ApiException.notFound("상품을 찾을 수 없습니다."));
+                .orElseThrow(AdminProductService::notFound);
     }
 
     private Brand brand(String name) {
@@ -187,6 +203,14 @@ public class AdminProductService {
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("같은 이름의 브랜드가 방금 등록되었습니다. 다시 시도해 주세요.");
         }
+    }
+
+    private static ApiException notFound() {
+        return ApiException.notFound("상품을 찾을 수 없습니다.");
+    }
+
+    private static ApiException optionNotFound() {
+        return ApiException.notFound("상품 옵션을 찾을 수 없습니다.");
     }
 
     private static ApiException duplicateSize() {

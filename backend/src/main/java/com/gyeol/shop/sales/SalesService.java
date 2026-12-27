@@ -79,9 +79,12 @@ public class SalesService {
     public record StockReport(int lowStockLimit, StockGroup low, StockGroup soldOut) {
     }
 
-    /** from과 to는 한국 날짜이고 둘 다 포함합니다. */
+    /**
+     * from과 to는 한국 날짜이고 둘 다 포함합니다. brandId가 null이면 상점 전체의 매출입니다.
+     * 브랜드 매출은 쿠폰 할인과 적립금을 빼지 않은 판매가로 셉니다.
+     */
     @Transactional(readOnly = true)
-    public SalesReport report(LocalDate from, LocalDate to) {
+    public SalesReport report(LocalDate from, LocalDate to, Long brandId) {
         if (from.isAfter(to)) {
             throw ApiException.badRequest("시작일은 종료일보다 늦을 수 없습니다.");
         }
@@ -91,8 +94,10 @@ public class SalesService {
         var start = from.atStartOfDay(KOREA).toInstant();
         var until = to.plusDays(1).atStartOfDay(KOREA).toInstant();
         // 한국은 서머타임이 없어 하루가 늘 24시간이므로, DB와 서버의 시간대 설정과 상관없이 지난 날 수로 날짜를 나눕니다.
-        var amounts = salesRepository.sumDaily(start, until);
-        var refunds = salesRepository.sumDailyRefunds(start, until).stream()
+        var amounts = brandId == null ? salesRepository.sumDaily(start, until)
+                : salesRepository.sumDailyByBrand(start, until, brandId);
+        var refunds = (brandId == null ? salesRepository.sumDailyRefunds(start, until)
+                : salesRepository.sumDailyRefundsByBrand(start, until, brandId)).stream()
                 .collect(Collectors.toMap(DailyRefund::day, DailyRefund::refunded));
         var byDay = amounts.stream().collect(Collectors.groupingBy(DailyAmount::day));
         var daily = IntStream.range(0, (int) ChronoUnit.DAYS.between(from, to) + 1)
@@ -100,7 +105,7 @@ public class SalesService {
                         refunds.getOrDefault(day, 0L)))
                 .toList();
         var summary = Summary.of(amounts, refunds.values().stream().mapToLong(Long::longValue).sum());
-        var products = salesRepository.sumByProduct(start, until);
+        var products = salesRepository.sumByProduct(start, until, brandId);
         var returns = new ReturnCount(sum(products, ProductAmount::delivered), sum(products, ProductAmount::returned));
         return new SalesReport(from, to, summary, returns, daily, topProducts(products));
     }
@@ -117,13 +122,15 @@ public class SalesService {
                 names.get(p.productId()).name(), p.sold(), p.returned(), p.amount())).toList();
     }
 
+    /** brandId가 null이면 모든 브랜드의 재고입니다. */
     @Transactional(readOnly = true)
-    public StockReport stock() {
-        return new StockReport(LOW_STOCK, stockGroup(1, LOW_STOCK), stockGroup(0, 0));
+    public StockReport stock(Long brandId) {
+        return new StockReport(LOW_STOCK, stockGroup(1, LOW_STOCK, brandId), stockGroup(0, 0, brandId));
     }
 
-    private StockGroup stockGroup(int min, int max) {
-        return new StockGroup(salesRepository.countStock(min, max), salesRepository.findStock(min, max, STOCK_LINES));
+    private StockGroup stockGroup(int min, int max, Long brandId) {
+        return new StockGroup(salesRepository.countStock(min, max, brandId),
+                salesRepository.findStock(min, max, brandId, STOCK_LINES));
     }
 
     private static <T> long sum(List<T> rows, ToLongFunction<T> value) {

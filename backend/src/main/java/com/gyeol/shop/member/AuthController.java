@@ -1,5 +1,6 @@
 package com.gyeol.shop.member;
 
+import com.gyeol.shop.member.ManagedBrandReader.ManagedBrand;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -23,6 +24,7 @@ public class AuthController {
 
     private final MemberService memberService;
     private final LoginAttemptService loginAttemptService;
+    private final ManagedBrandReader managedBrandReader;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository contextRepository;
 
@@ -42,10 +44,8 @@ public class AuthController {
             @NotBlank(message = "비밀번호를 입력해 주세요.") String password) {
     }
 
-    public record MemberResponse(Long id, String email, String name, Role role) {
-        static MemberResponse from(LoginMember member) {
-            return new MemberResponse(member.getId(), member.getUsername(), member.getName(), member.getRole());
-        }
+    /** brand는 이 회원이 맡은 브랜드이고, 브랜드 담당자가 아니면 null입니다. */
+    public record MemberResponse(Long id, String email, String name, Role role, ManagedBrand brand) {
     }
 
     @PostMapping("/signup")
@@ -69,12 +69,17 @@ public class AuthController {
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         contextRepository.saveContext(context, request, response);
-        return MemberResponse.from((LoginMember) authentication.getPrincipal());
+        return toResponse((LoginMember) authentication.getPrincipal());
     }
 
     /** 비로그인 상태면 204를 돌려줍니다. */
     @GetMapping("/me")
     public ResponseEntity<MemberResponse> me(@AuthenticationPrincipal LoginMember member) {
-        return member == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(MemberResponse.from(member));
+        return member == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(toResponse(member));
+    }
+
+    private MemberResponse toResponse(LoginMember member) {
+        return new MemberResponse(member.getId(), member.getUsername(), member.getName(), member.getRole(),
+                managedBrandReader.managedBrand(member.getId()).orElse(null));
     }
 }

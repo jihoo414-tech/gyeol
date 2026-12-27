@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: "관리" };
 const MENU = [
   { href: "/admin/sales", label: "매출" },
   { href: "/admin/products", label: "상품" },
+  { href: "/admin/brands", label: "브랜드" },
   { href: "/admin/orders", label: "주문" },
   { href: "/admin/returns", label: "반품·교환" },
   { href: "/admin/coupons", label: "쿠폰" },

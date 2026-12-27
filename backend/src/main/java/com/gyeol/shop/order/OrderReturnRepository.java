@@ -14,8 +14,15 @@ public interface OrderReturnRepository extends JpaRepository<OrderReturn, Long> 
     Optional<Long> findOrderId(Long id);
 
     @EntityGraph(attributePaths = "orderItem.order")
-    @Query("select r from OrderReturn r where :status is null or r.status = :status")
-    Page<OrderReturn> findAllByStatus(ReturnStatus status, Pageable pageable);
+    /** brandId가 null이면 모든 브랜드에서 찾습니다. */
+    @Query("""
+            select r from OrderReturn r
+            where (:status is null or r.status = :status)
+              and (:brandId is null or r.orderItem.shipment.brand.id = :brandId)""")
+    Page<OrderReturn> findAllByStatus(ReturnStatus status, Long brandId, Pageable pageable);
+
+    @Query("select count(r) > 0 from OrderReturn r where r.id = :id and r.orderItem.shipment.brand.id = :brandId")
+    boolean existsInBrand(Long id, Long brandId);
 
     /** since 뒤에 배송이 끝난 주문에서 완료된 반품의 환불 금액 합계 */
     @Query("""

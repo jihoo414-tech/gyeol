@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useManageArea } from "@/components/manage-area";
 import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
 import { ResultText } from "../../result-text";
@@ -9,6 +10,7 @@ import { ProductFields, readProduct } from "../product-fields";
 import { ReleaseFields, readRelease } from "../release-fields";
 
 export function NewProductForm() {
+  const area = useManageArea();
   const router = useRouter();
   const { busy, result, run } = useAction();
   const [rows, setRows] = useState([0]);
@@ -21,7 +23,7 @@ export function NewProductForm() {
     const stocks = data.getAll("stock");
     const options = data.getAll("size").map((size, i) => ({ size, stock: Number(stocks[i]) }));
     void run(async () => {
-      const { id } = await api<{ id: number }>("/api/admin/products", "POST", {
+      const { id } = await api<{ id: number }>(`/api${area}/products`, "POST", {
         product: readProduct(data),
         options,
         release: limited ? readRelease(data) : null,
@@ -29,7 +31,7 @@ export function NewProductForm() {
       form.reset();
       setRows([0]);
       setLimited(false);
-      router.push(`/admin/products/${id}`);
+      router.push(`${area}/products/${id}`);
     });
   }
 

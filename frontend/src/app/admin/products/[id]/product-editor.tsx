@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { FormEvent } from "react";
+import { useManageArea } from "@/components/manage-area";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
@@ -12,7 +13,8 @@ import { Photos } from "./photos";
 import { ReleaseEditor } from "./release-editor";
 
 export function ProductEditor({ id }: { id: string }) {
-  const url = `/api/admin/products/${id}`;
+  const area = useManageArea();
+  const url = `/api${area}/products/${id}`;
   const { data: detail, error, load } = useMemberData<AdminProductDetail>(url);
   const info = useAction();
   const sale = useAction();
@@ -108,6 +110,7 @@ export function ProductEditor({ id }: { id: string }) {
 }
 
 function StockRow({ option, onChange }: { option: ProductOption; onChange: () => Promise<void> }) {
+  const area = useManageArea();
   const { busy, result, run } = useAction();
 
   function adjust(event: FormEvent<HTMLFormElement>) {
@@ -115,7 +118,7 @@ function StockRow({ option, onChange }: { option: ProductOption; onChange: () =>
     const form = event.currentTarget;
     const change = Number(new FormData(form).get("change"));
     void run(async () => {
-      await api(`/api/admin/options/${option.id}/stock`, "POST", { change });
+      await api(`/api${area}/options/${option.id}/stock`, "POST", { change });
       form.reset();
       await onChange();
     });

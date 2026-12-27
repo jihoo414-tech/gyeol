@@ -23,6 +23,11 @@ public class OrderItem {
     @JoinColumn(name = "order_id")
     private Order order;
 
+    /** 배송과 함께 저장합니다. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false, cascade = CascadeType.PERSIST)
+    @JoinColumn(name = "shipment_id")
+    private Shipment shipment;
+
     @Column(nullable = false)
     private Long productId;
 
@@ -60,9 +65,10 @@ public class OrderItem {
     @OrderBy("id")
     private List<OrderReturn> returns = new ArrayList<>();
 
-    OrderItem(Order order, ProductOption option, int quantity) {
+    OrderItem(Order order, Shipment shipment, ProductOption option, int quantity) {
         var product = option.getProduct();
         this.order = order;
+        this.shipment = shipment;
         this.productId = product.getId();
         this.brandName = product.getBrand().getName();
         this.productName = product.getName();
