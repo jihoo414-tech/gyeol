@@ -21,6 +21,24 @@ spring:
       # 바꾸면 GlobalExceptionHandler의 안내 문구도 함께 고칩니다.
       max-file-size: 5MB
       max-request-size: 6MB
+  mail:
+    # 비워 두면 메일을 보내지 않습니다(MailSettings).
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp:
+        starttls.enable: true
+        # 기본값은 끝없이 기다리는 것입니다. 모두 합쳐도 MailOutbox.LEASE보다 짧아야 합니다.
+        connectiontimeout: 5000
+        timeout: 10000
+        writetimeout: 10000
+  task:
+    scheduling:
+      pool:
+        # 기본값 1이면 메일 서버가 느릴 때 다른 예약 작업까지 밀립니다.
+        size: 3
   session:
     jdbc:
       # 테이블은 Flyway가 만듭니다.
@@ -32,7 +50,17 @@ server:
       cookie:
         http-only: true
         same-site: lax
+management:
+  health:
+    mail:
+      # 메일 서버가 멈춰도 쇼핑은 되므로 서버 상태에 넣지 않습니다.
+      enabled: false
 app:
+  mail:
+    from: ${MAIL_FROM:gyeol@localhost}
+    # 메일에 넣는 링크의 앞부분
+    site-url: ${SITE_URL:http://localhost:3000}
+    poll-interval: 5s
   admin:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
