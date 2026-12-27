@@ -3,6 +3,7 @@ import { PartnerGate } from "./partner-gate";
 
 const MENU = [
   { href: "/partner/sales", label: "매출" },
+  { href: "/partner/settlements", label: "정산" },
   { href: "/partner/products", label: "상품" },
   { href: "/partner/orders", label: "주문" },
   { href: "/partner/returns", label: "반품·교환" },

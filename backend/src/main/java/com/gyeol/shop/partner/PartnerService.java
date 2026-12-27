@@ -47,7 +47,7 @@ public class PartnerService implements ManagedBrandReader {
     }
 
     /** inviteExpiresAt은 지금 쓸 수 있는 초대가 없으면 null입니다. */
-    public record BrandPartners(Long id, String name, long productCount, List<Manager> managers,
+    public record BrandPartners(Long id, String name, int commissionRate, long productCount, List<Manager> managers,
                                 Instant inviteExpiresAt) {
     }
 
@@ -102,7 +102,7 @@ public class PartnerService implements ManagedBrandReader {
                         select brand_id, count(*) products from product where brand_id in (:ids) group by brand_id""")
                 .param("ids", ids).query(ProductCount.class).stream()
                 .collect(Collectors.toMap(ProductCount::brandId, ProductCount::products));
-        return PageResponse.from(brands.map(b -> new BrandPartners(b.getId(), b.getName(),
+        return PageResponse.from(brands.map(b -> new BrandPartners(b.getId(), b.getName(), b.getCommissionRate(),
                 products.getOrDefault(b.getId(), 0L),
                 managers.getOrDefault(b.getId(), List.of()), invites.get(b.getId()))));
     }
@@ -114,6 +114,12 @@ public class PartnerService implements ManagedBrandReader {
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("같은 이름의 브랜드가 이미 있습니다.");
         }
+    }
+
+    /** 바꾼 뒤의 주문부터 적용됩니다. */
+    public void changeCommissionRate(Long brandId, int commissionRate) {
+        brandRepository.findById(brandId).orElseThrow(() -> ApiException.notFound("브랜드를 찾을 수 없습니다."))
+                .changeCommissionRate(commissionRate);
     }
 
     /** 다시 만들면 이전 초대 링크는 쓸 수 없습니다. */
