@@ -21,7 +21,7 @@ type Session = {
   memberChanges: number;
   cartCount: number;
   wishedIds: ReadonlySet<number>;
-  /** 아직 읽지 않은 재입고 알림 수 */
+  /** 아직 읽지 않은 재입고와 희망 가격 알림 수 */
   unreadAlerts: number;
   setWished: (productId: number, wished: boolean) => Promise<void>;
   refresh: () => Promise<void>;
@@ -71,7 +71,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const refreshAlerts = useCallback(async () => {
     try {
-      setUnreadAlerts((await api<{ count: number }>("/api/restock-alerts/unread-count")).count);
+      const counts = await Promise.all(
+        ["restock", "price"].map((kind) => api<{ count: number }>(`/api/${kind}-alerts/unread-count`)),
+      );
+      setUnreadAlerts(counts.reduce((sum, { count }) => sum + count, 0));
     } catch {
       // 숫자를 못 받아도 쇼핑에는 문제가 없으므로 이전 값을 그대로 둡니다.
     }

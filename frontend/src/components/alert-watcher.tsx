@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { useSession } from "./session";
 
-/** 화면을 옮기거나 브라우저 탭으로 돌아올 때 새 재입고 알림이 있는지 확인합니다. */
+/** 화면을 옮기거나 브라우저 탭으로 돌아올 때 새 알림이 있는지 확인합니다. */
 export function AlertWatcher() {
   const pathname = usePathname();
   const { member, refreshAlerts } = useSession();

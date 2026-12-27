@@ -28,7 +28,7 @@ test("품절된 사이즈에 알림을 신청하면 재고가 들어왔을 때 �
   await page.reload();
   await expect(page.getByRole("button", { name: "재입고 알림 신청 취소" })).toBeVisible();
 
-  const bell = page.getByRole("banner").getByRole("link", { name: /^재입고 알림/ });
+  const bell = page.getByRole("banner").getByRole("link", { name: /^알림/ });
   await bell.click();
   const row = page.getByRole("main").getByRole("listitem").filter({ hasText: name });
   await expect(row).toContainText("재고를 기다리는 중");
@@ -42,7 +42,7 @@ test("품절된 사이즈에 알림을 신청하면 재고가 들어왔을 때 �
   await expect(bell).toHaveText(/알림 1$/);
   await bell.click();
   // 홈 화면의 최근 본 상품에도 같은 상품이 있어 알림 화면으로 바뀐 뒤에 찾습니다.
-  await expect(page.getByRole("heading", { level: 1, name: "재입고 알림" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "알림" })).toBeVisible();
   await expect(row).toContainText("새 알림");
   await expect(row).toContainText("재입고됨, 남은 수량 2개");
   await expect(bell).toHaveText(/알림$/);
@@ -51,7 +51,7 @@ test("품절된 사이즈에 알림을 신청하면 재고가 들어왔을 때 �
   await page.getByRole("button", { name: "장바구니 담기" }).click();
   await expect(page.getByText("장바구니에 담았습니다.")).toBeVisible();
 
-  await page.goto("/restock-alerts");
+  await page.goto("/alerts");
   await page.getByRole("button", { name: `${name} M 알림 삭제` }).click();
-  await expect(page.getByText("신청한 재입고 알림이 없습니다.")).toBeVisible();
+  await expect(page.getByText("신청한 재입고 알림이 없습니다")).toBeVisible();
 });

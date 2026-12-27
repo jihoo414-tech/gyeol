@@ -110,6 +110,9 @@ app:
     # 메일에 넣는 링크의 앞부분
     site-url: ${SITE_URL:http://localhost:3000}
     poll-interval: 5s
+  price-alert:
+    # 희망 가격이 됐는지 다시 계산하는 간격
+    check-interval: 30s
   admin:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}

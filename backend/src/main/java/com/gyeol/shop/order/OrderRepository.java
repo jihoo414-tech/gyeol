@@ -2,6 +2,7 @@ package com.gyeol.shop.order;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -54,4 +55,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             select coalesce(sum(o.totalPrice), 0) from Order o
             where o.member.id = :memberId and o.status = DELIVERED and o.deliveredAt >= :since""")
     long sumDeliveredPrice(Long memberId, Instant since);
+
+    record MemberPrice(Long memberId, long price) {
+    }
+
+    /** sumDeliveredPrice를 여러 회원에 대해 한 번에 구합니다. 해당하는 주문이 없는 회원은 빠집니다. */
+    @Query("""
+            select new com.gyeol.shop.order.OrderRepository$MemberPrice(o.member.id, sum(o.totalPrice)) from Order o
+            where o.member.id in :memberIds and o.status = DELIVERED and o.deliveredAt >= :since
+            group by o.member.id""")
+    List<MemberPrice> sumDeliveredPrices(Collection<Long> memberIds, Instant since);
 }
