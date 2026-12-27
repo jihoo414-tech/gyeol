@@ -1,11 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { signInAsAdmin, signUp } from "./helpers";
 
-test("타임세일을 정하면 남은 시간과 세일 가격이 나오고, 끝나면 평소 가격으로 돌아온다", async ({ page, browser }) => {
-  const name = `세일 셔츠 ${randomUUID().slice(0, 8)}`;
-  const admin = await browser.newPage();
-  admin.on("dialog", (dialog) => dialog.accept());
+/** 관리자로 로그인해 정가 50,000원 상품을 등록하고 그 상품의 관리 화면에 머뭅니다. */
+async function registerProduct(admin: Page, name: string) {
   await signInAsAdmin(admin, "/admin/products/new");
   await admin.getByLabel("브랜드").fill("소금창고");
   await admin.getByLabel("상품 이름").fill(name);
@@ -15,6 +13,13 @@ test("타임세일을 정하면 남은 시간과 세일 가격이 나오고, 끝
   await admin.getByLabel("재고", { exact: true }).fill("9");
   await admin.getByRole("button", { name: "등록하기" }).click();
   await expect(admin.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+test("타임세일을 정하면 남은 시간과 세일 가격이 나오고, 끝나면 평소 가격으로 돌아온다", async ({ page, browser }) => {
+  const name = `세일 셔츠 ${randomUUID().slice(0, 8)}`;
+  const admin = await browser.newPage();
+  admin.on("dialog", (dialog) => dialog.accept());
+  await registerProduct(admin, name);
   const shopUrl = `/products/${admin.url().split("/").pop()}`;
 
   const sale = admin.getByRole("region", { name: "타임세일" });
@@ -84,5 +89,46 @@ test("타임세일을 정하면 남은 시간과 세일 가격이 나오고, 끝
   await page.getByRole("button", { name: "모의 결제로 주문하기" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "상품 가격이 바뀌었습니다" })).toBeVisible();
   await expect(main).toContainText("50,000원");
+  await admin.close();
+});
+
+/** 지금부터 hours시간 뒤를 한국 시간 입력칸의 형식으로 바꿉니다. */
+const koreanInput = (hours: number) => new Date(Date.now() + (hours + 9) * 3_600_000).toISOString().slice(0, 16);
+
+test("홈에는 사흘 안에 끝나는 타임세일만 나온다", async ({ page, browser }) => {
+  const name = `마감 셔츠 ${randomUUID().slice(0, 8)}`;
+  const admin = await browser.newPage();
+  admin.on("dialog", (dialog) => dialog.accept());
+  await registerProduct(admin, name);
+  const sale = admin.getByRole("region", { name: "타임세일" });
+  async function startSale(rate: string, hoursLeft: number) {
+    await sale.getByLabel("타임세일 할인율(%)").fill(rate);
+    await sale.getByLabel("시작(한국 시간)").fill("2026-01-01T00:00");
+    await sale.getByLabel("종료(한국 시간)").fill(koreanInput(hoursLeft));
+    await sale.getByRole("button", { name: "타임세일 정하기" }).click();
+    await expect(sale).toContainText(`진행 중 ${rate}% 할인`);
+  }
+  const shelf = page.getByRole("region", { name: "곧 끝나는 세일" });
+
+  await startSale("30", 5 * 24);
+  await page.goto("/");
+  await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+  await expect(shelf.filter({ hasText: name })).toHaveCount(0);
+
+  await sale.getByRole("button", { name: "지금 끝내기" }).click();
+  await expect(sale).not.toContainText("진행 중");
+  await startSale("40", 2);
+  await page.goto("/");
+  const card = shelf.getByRole("listitem").filter({ hasText: name });
+  await expect(card).toContainText("40%30,000원");
+  await expect(card).toContainText(/타임세일 0[12]:\d\d:\d\d 남음/);
+  await shelf.getByRole("link", { name: "세일 모두 보기" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "타임세일" })).toBeVisible();
+
+  await sale.getByRole("button", { name: "지금 끝내기" }).click();
+  await expect(sale).not.toContainText("진행 중");
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "많이 팔린 옷" })).toBeVisible();
+  await expect(shelf.filter({ hasText: name })).toHaveCount(0);
   await admin.close();
 });
