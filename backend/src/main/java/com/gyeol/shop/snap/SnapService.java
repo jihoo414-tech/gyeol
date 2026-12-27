@@ -116,25 +116,21 @@ public class SnapService {
         imageService.delete(snap.getImageId());
     }
 
-    /** 이미 좋아요를 눌렀으면 그대로 둡니다. 저장이 실패해도 계속할 수 있게 트랜잭션으로 묶지 않습니다. */
+    /** 이미 좋아요를 눌렀으면 그대로 둡니다. 스냅 행을 잠가 동시에 눌러도 좋아요 수가 어긋나지 않습니다. */
+    @Transactional
     public void like(LoginMember member, Long id) {
-        Snap snap = findVisible(id, member);
-        if (likeRepository.existsBySnapIdAndMemberId(id, member.getId())) {
-            return;
-        }
-        try {
-            likeRepository.saveAndFlush(new SnapLike(snap, memberRepository.getReferenceById(member.getId())));
-        } catch (DataIntegrityViolationException e) {
-            // 동시에 눌러 유니크 제약에 걸렸다면 이미 원하는 상태입니다. 아니면 그사이 스냅이 지워졌습니다.
-            if (!likeRepository.existsBySnapIdAndMemberId(id, member.getId())) {
-                throw notFound();
-            }
+        Snap snap = snapRepository.findForUpdate(id).filter(s -> isVisible(s, member))
+                .orElseThrow(SnapService::notFound);
+        if (!likeRepository.existsBySnapIdAndMemberId(id, member.getId())) {
+            likeRepository.save(new SnapLike(snap, memberRepository.getReferenceById(member.getId())));
+            snap.addLike();
         }
     }
 
     @Transactional
     public void unlike(Long memberId, Long id) {
-        likeRepository.deleteBySnapAndMember(id, memberId);
+        snapRepository.findForUpdate(id)
+                .ifPresent(snap -> snap.removeLikes(likeRepository.deleteBySnapAndMember(id, memberId)));
     }
 
     public void report(LoginMember member, Long id, ReportReason reason) {
@@ -178,9 +174,11 @@ public class SnapService {
     }
 
     private Snap findVisible(Long id, LoginMember viewer) {
-        return snapRepository.findById(id)
-                .filter(s -> !s.isHidden() || isMine(s, viewer) || (viewer != null && viewer.getRole() == Role.ADMIN))
-                .orElseThrow(SnapService::notFound);
+        return snapRepository.findById(id).filter(s -> isVisible(s, viewer)).orElseThrow(SnapService::notFound);
+    }
+
+    private static boolean isVisible(Snap snap, LoginMember viewer) {
+        return !snap.isHidden() || isMine(snap, viewer) || (viewer != null && viewer.getRole() == Role.ADMIN);
     }
 
     private static boolean isMine(Snap snap, LoginMember viewer) {

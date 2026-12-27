@@ -88,6 +88,7 @@ public class ReturnService {
         if (!orderReturn.isExchange()) {
             returnPoints(orderReturn);
             productRepository.changeSalesCount(item.getProductId(), -orderReturn.getQuantity());
+            events.publishEvent(new OrderSalesChanged(item.getOrder().getOrderedAt()));
         }
     }
 

@@ -24,6 +24,7 @@ import com.gyeol.shop.sales.SalesService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -52,6 +54,7 @@ class SalesTests {
     @Autowired CouponRepository couponRepository;
     @Autowired SalesService salesService;
     @Autowired EntityManager em;
+    @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
 
     LoginMember buyer;
@@ -123,6 +126,52 @@ class SalesTests {
         var daily = salesService.report(LocalDate.of(2020, 9, 1), LocalDate.of(2020, 9, 2), null).daily();
         assertThat(daily).containsExactly(new SalesService.DailySales(LocalDate.of(2020, 9, 1), 10000, 1),
                 new SalesService.DailySales(LocalDate.of(2020, 9, 2), 10000, 1));
+    }
+
+    @Test
+    void 저장한_합계도_배송과_취소와_반품에_맞춰_바뀐다() {
+        LocalDate day = LocalDate.of(2020, 10, 1);
+        Long product = product(10000, 50);
+        Long kept = order(product, 3, null, "2020-10-01T03:00:00Z");
+        Long canceled = order(product, 2, null, "2020-10-01T03:00:00Z");
+        assertThat(salesService.report(day, day, null).summary().netSales()).isEqualTo(50000);
+        assertThat(fresh(day)).isTrue();
+
+        orderService.cancel(buyer.getId(), canceled);
+        assertThat(fresh(day)).isFalse();
+        var report = salesService.report(day, day, null);
+        assertThat(report.summary()).isEqualTo(
+                new SalesService.Summary(30000, 0, 0, 30000, 0, 30000, 1, 1, 20000));
+        assertThat(report.returns().delivered()).isZero();
+
+        deliver(kept);
+        assertThat(salesService.report(day, day, null).returns().delivered()).isEqualTo(3);
+
+        returnService.complete(requestReturn(kept));
+        report = salesService.report(day, day, null);
+        assertThat(report.summary().netSales()).isEqualTo(20000);
+        assertThat(report.returns()).isEqualTo(new SalesService.ReturnCount(3, 1));
+        assertThat(report.topProducts()).singleElement().extracting(p -> p.sold()).isEqualTo(2L);
+        assertThat(fresh(day)).isTrue();
+    }
+
+    @Test
+    void 저장한_날과_아직_저장하지_않는_날을_함께_더한다() {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        LocalDate past = today.minusDays(3);
+        Long product = product(10000, 1000);
+        var before = salesService.report(past, today, null);
+        // 다른 테스트의 상품보다 많이 팔아 순위의 맨 앞에 오게 합니다.
+        order(product, 90, null, past.atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant().toString());
+        order(product, 90, null, Instant.now().toString());
+
+        var after = salesService.report(past, today, null);
+        assertThat(after.summary().netSales() - before.summary().netSales()).isEqualTo(1800000);
+        assertThat(after.daily().getFirst().netSales() - before.daily().getFirst().netSales()).isEqualTo(900000);
+        assertThat(after.topProducts()).filteredOn(p -> p.productId().equals(product)).singleElement()
+                .extracting(p -> p.sold()).isEqualTo(180L);
+        assertThat(fresh(past)).isTrue();
+        assertThat(fresh(today.minusDays(1))).isFalse();
     }
 
     @Test
@@ -202,7 +251,13 @@ class SalesTests {
         // 앱이 저장하는 방식 그대로 시각을 바꾸려고 JDBC 대신 JPA로 고칩니다.
         tx.executeWithoutResult(s -> em.createQuery("update Order o set o.orderedAt = :at where o.id = :id")
                 .setParameter("at", Instant.parse(orderedAt)).setParameter("id", id).executeUpdate());
+        // 앱은 지난 날에 주문을 넣지 않으므로, 이미 저장한 합계가 있으면 직접 낡았다고 표시합니다.
+        jdbc.update("update sales_day set stale = true");
         return id;
+    }
+
+    private boolean fresh(LocalDate day) {
+        return jdbc.queryForObject("select count(*) from sales_day where day = ? and stale = false", Integer.class, day) == 1;
     }
 
     private void deliver(Long orderId) {
