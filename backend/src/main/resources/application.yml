@@ -5,6 +5,16 @@ spring:
     url: ${DB_URL:jdbc:mysql://localhost:3306/gyeol}
     username: ${DB_USERNAME:gyeol}
     password: ${DB_PASSWORD:}
+  data:
+    redis:
+      # 한정 발매 대기열에만 씁니다. 연결하지 못하면 대기열 없이 판매를 계속합니다.
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: 500ms
+      timeout: 500ms
+      repositories:
+        enabled: false
   jpa:
     open-in-view: false
     hibernate:
@@ -55,6 +65,9 @@ management:
     mail:
       # 메일 서버가 멈춰도 쇼핑은 되므로 서버 상태에 넣지 않습니다.
       enabled: false
+    redis:
+      # Redis가 멈춰도 대기열 없이 판매하므로 넣지 않습니다.
+      enabled: false
 app:
   mail:
     from: ${MAIL_FROM:gyeol@localhost}
@@ -66,3 +79,11 @@ app:
     password: ${ADMIN_PASSWORD:}
   seed:
     enabled: true
+  queue:
+    enabled: true
+    # 상품마다 동시에 구매할 수 있는 회원 수
+    capacity: 100
+    # 입장한 뒤 주문까지 쓸 수 있는 시간
+    pass-time: 5m
+    # 이만큼 순서를 확인하지 않으면 줄에서 뺍니다. 가려진 탭은 1분에 한 번만 확인할 수 있어 그보다 길게 둡니다.
+    gone-after: 2m

@@ -53,6 +53,15 @@ export const SORTS = [
 /** 한정 발매 정보. opened는 서버가 응답할 때 판매를 시작했는지입니다. */
 export type Release = { opensAt: string; limitPerMember: number; opened: boolean };
 
+/** 한정 발매 대기열에서의 내 자리. ticket이 null이면 줄을 세우지 않는 상품입니다. */
+export type QueuePlace = {
+  status: "WAITING" | "ADMITTED" | "SOLD_OUT";
+  ticket: string | null;
+  ahead: number;
+  expiresAt: string | null;
+  pollAfterMs: number;
+};
+
 export type Product = {
   id: number;
   brandId: number;

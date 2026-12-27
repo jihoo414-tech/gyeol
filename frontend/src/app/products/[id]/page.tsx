@@ -62,7 +62,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
           <WishButton product={product} />
         </div>
         <p className="mt-6 max-w-prose leading-relaxed">{description}</p>
-        <BuyBox options={options} release={product.release} />
+        <BuyBox productId={product.id} options={options} release={product.release} />
       </div>
       <ProductSnaps productId={product.id} />
       <Reviews productId={product.id} />

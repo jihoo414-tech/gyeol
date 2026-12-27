@@ -1,6 +1,7 @@
 package com.gyeol.shop.product;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -53,6 +54,17 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("select min(p.salePrice) as min, max(p.salePrice) as max from Product p where " + IN_SHOP
             + " and (:brandId is null or p.brand.id = :brandId)")
     PriceRange findPriceRange(Category category, SubCategory subCategory, String pattern, Long brandId);
+
+    /** 판매 중인 상품의 발매 시각만 읽습니다. 발매 시각이 null이어도 상품이 없는 것과 구분되도록 번호도 함께 읽습니다. */
+    @Query("select p.id as id, p.release.opensAt as opensAt from Product p where p.id = :id and p.onSale")
+    Optional<ReleaseTime> findReleaseOnSale(Long id);
+
+    /** 한정 발매가 아니면 null입니다. */
+    interface ReleaseTime {
+        Long getId();
+
+        Instant getOpensAt();
+    }
 
     /** 상품이 하나도 없으면 둘 다 null입니다. */
     interface PriceRange {

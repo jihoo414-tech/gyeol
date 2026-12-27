@@ -19,6 +19,7 @@ repositories {
 
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -47,6 +48,6 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
-	// 테스트 클래스를 나눠 동시에 실행합니다. (프로세스마다 MySQL 컨테이너를 따로 띄웁니다)
+	// 테스트 클래스를 나눠 동시에 실행합니다. (프로세스마다 MySQL과 Redis 컨테이너를 따로 띄웁니다)
 	maxParallelForks = 2
 }
