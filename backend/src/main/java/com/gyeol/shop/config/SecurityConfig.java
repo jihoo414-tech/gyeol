@@ -34,6 +34,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/snaps/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/brands/**", "/api/rankings",
                                 "/api/coupons", "/api/images/**", "/api/snaps/**").permitAll()
+                        // 순서 확인은 추측할 수 없는 대기표로 하므로 세션을 읽지 않습니다. 세션은 DB에 있어 몰리면 부담이 됩니다.
+                        .requestMatchers(HttpMethod.GET, "/api/queue/*/tickets/*").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/api/images/**").permitAll()
                         .requestMatchers("/api/auth/**", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

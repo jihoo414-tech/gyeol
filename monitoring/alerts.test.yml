@@ -140,3 +140,16 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning}
             exp_annotations: {summary: 가장 오래된 메일이 16m 0s째 나가지 못했습니다. 관리자 메일 화면에서 오류를 확인하세요.}
+
+  - name: 대기열이 1분 넘게 꺼져 있으면 울린다
+    interval: 15s
+    input_series:
+      - series: gyeol_queue_down{instance="a"}
+        values: 0x4 1x20
+    alert_rule_test:
+      - {eval_time: 1m30s, alertname: 대기열_꺼짐}
+      - eval_time: 3m
+        alertname: 대기열_꺼짐
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: Redis에 연결하지 못해 한정 발매를 대기열 없이 판매하고 있습니다.}

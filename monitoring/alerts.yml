@@ -60,3 +60,10 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "가장 오래된 메일이 {{ $value | humanizeDuration }}째 나가지 못했습니다. 관리자 메일 화면에서 오류를 확인하세요."
+      - alert: 대기열_꺼짐
+        # 판매는 계속되지만 한정 발매 때 요청이 그대로 DB에 몰립니다.
+        expr: max(gyeol_queue_down) == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Redis에 연결하지 못해 한정 발매를 대기열 없이 판매하고 있습니다."

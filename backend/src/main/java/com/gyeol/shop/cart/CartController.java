@@ -1,6 +1,7 @@
 package com.gyeol.shop.cart;
 
 import com.gyeol.shop.member.LoginMember;
+import com.gyeol.shop.queue.QueueService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 public class CartController {
 
     private final CartService cartService;
+    private final QueueService queueService;
 
     public record AddRequest(
             @NotNull(message = "옵션을 선택해 주세요.") Long optionId,
@@ -46,6 +48,8 @@ public class CartController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public void add(@AuthenticationPrincipal LoginMember member, @Valid @RequestBody AddRequest request) {
+        // 재고 행을 잠그기 전에 확인합니다.
+        queueService.requirePassForOption(member.getId(), request.optionId());
         cartService.add(member.getId(), request.optionId(), request.quantity());
     }
 

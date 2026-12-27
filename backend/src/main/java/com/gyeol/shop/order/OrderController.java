@@ -1,6 +1,8 @@
 package com.gyeol.shop.order;
 
+import com.gyeol.shop.cart.CartItemRepository;
 import com.gyeol.shop.member.LoginMember;
+import com.gyeol.shop.queue.QueueService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -8,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +24,8 @@ import org.springframework.web.bind.annotation.*;
 public class OrderController {
 
     private final OrderService orderService;
+    private final CartItemRepository cartItemRepository;
+    private final QueueService queueService;
 
     public record OrderRequest(
             @NotEmpty(message = "주문할 상품을 선택해 주세요.") Set<@NotNull Long> cartItemIds,
@@ -38,12 +43,18 @@ public class OrderController {
     public record OrderCreated(Long id) {
     }
 
+    /** 대기열은 행을 잠그는 주문 트랜잭션 밖에서 확인하고, 주문이 저장된 다음에 자리를 비웁니다. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OrderCreated place(@AuthenticationPrincipal LoginMember member, @Valid @RequestBody OrderRequest request) {
-        return new OrderCreated(orderService.place(member.getId(), request.cartItemIds(),
+        var limitedIds = cartItemRepository.findOpenedLimitedProductIds(
+                member.getId(), request.cartItemIds(), Instant.now());
+        queueService.requirePass(member.getId(), limitedIds);
+        Long orderId = orderService.place(member.getId(), request.cartItemIds(),
                 request.receiverName(), request.phone(), request.address(), request.memberCouponId(),
-                request.usedPoints() == null ? 0 : request.usedPoints(), request.expectedPrice()));
+                request.usedPoints() == null ? 0 : request.usedPoints(), request.expectedPrice());
+        queueService.leave(member.getId(), limitedIds);
+        return new OrderCreated(orderId);
     }
 
     @PostMapping("/{id}/cancel")
