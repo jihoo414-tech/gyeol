@@ -85,7 +85,10 @@ export function NewProductForm() {
         {limited && <ReleaseFields />}
       </fieldset>
       <div>
-        <p className="mb-4 text-sm text-muted">사진은 등록한 다음 화면에서 올릴 수 있습니다.</p>
+        <p className="mb-4 text-sm text-muted">
+          사진은 등록한 다음 화면에서 올릴 수 있습니다.
+          {area === "/partner" && " 관리자가 승인하면 판매를 시작합니다."}
+        </p>
         <button className="btn" disabled={busy}>
           등록하기
         </button>

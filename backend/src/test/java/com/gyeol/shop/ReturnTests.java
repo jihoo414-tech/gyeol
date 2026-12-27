@@ -55,7 +55,6 @@ class ReturnTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
-    @Autowired TestShipping shipping;
     @Autowired ReturnService returnService;
     @Autowired CouponService couponService;
     @Autowired CouponRepository couponRepository;
@@ -85,7 +84,7 @@ class ReturnTests {
 
         mvc.perform(get("/api/orders/" + orderId).with(user(buyer)))
                 .andExpect(jsonPath("$.status").value("DELIVERED"))
-                .andExpect(jsonPath("$.shipments[0].returnableUntil").isNotEmpty())
+                .andExpect(jsonPath("$.returnableUntil").isNotEmpty())
                 .andExpect(jsonPath("$.items[0].returnableQuantity").value(1))
                 .andExpect(jsonPath("$.items[0].returns[0].status").value("REQUESTED"))
                 .andExpect(jsonPath("$.items[0].returns[0].refundPrice").value(10000));
@@ -364,7 +363,7 @@ class ReturnTests {
 
     private void deliver(Long orderId) {
         for (var next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED)) {
-            shipping.changeStatus(orderId, next);
+            orderService.changeStatus(orderId, next);
         }
     }
 

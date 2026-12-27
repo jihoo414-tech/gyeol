@@ -41,14 +41,16 @@ public class AdminProductService {
     public record NewOption(String size, int stock) {
     }
 
-    public record AdminProduct(ProductSummary product, boolean onSale, long totalStock) {
+    public record AdminProduct(ProductSummary product, boolean onSale, ProductApproval approval, long totalStock) {
         static AdminProduct from(Product p) {
-            return new AdminProduct(ProductSummary.from(p), p.isOnSale(),
+            return new AdminProduct(ProductSummary.from(p), p.isOnSale(), p.getApproval(),
                     p.getOptions().stream().mapToLong(ProductOption::getStock).sum());
         }
     }
 
+    /** rejectReason은 승인을 거절한 상태가 아니면 null입니다. */
     public record AdminProductDetail(ProductSummary product, String description, boolean onSale,
+                                     ProductApproval approval, String rejectReason,
                                      List<OptionResponse> options, List<String> imageIds) {
     }
 
@@ -67,14 +69,14 @@ public class AdminProductService {
         }
     }
 
-    /** brandId가 null이면 모든 브랜드의 상품입니다. */
+    /** brandId가 null이면 모든 브랜드, approval이 null이면 모든 승인 상태의 상품입니다. */
     @Transactional(readOnly = true)
-    public PageResponse<AdminProduct> list(Long brandId, String q, int page) {
+    public PageResponse<AdminProduct> list(Long brandId, String q, ProductApproval approval, int page) {
         if (page < 0) {
             throw ApiException.badRequest("페이지 정보가 올바르지 않습니다.");
         }
         var pageable = PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
-        return PageResponse.from(productRepository.searchAll(ProductController.toPattern(q), brandId, pageable)
+        return PageResponse.from(productRepository.searchAll(ProductController.toPattern(q), brandId, approval, pageable)
                 .map(AdminProduct::from));
     }
 
@@ -82,6 +84,7 @@ public class AdminProductService {
     public AdminProductDetail get(Long id) {
         Product p = find(id);
         return new AdminProductDetail(ProductSummary.from(p), p.getDescription(), p.isOnSale(),
+                p.getApproval(), p.getApprovalRejectReason(),
                 p.getOptions().stream().map(OptionResponse::from).toList(),
                 p.getImages().stream().map(ProductImage::getImageId).toList());
     }
@@ -92,6 +95,17 @@ public class AdminProductService {
 
     /** 한정 발매가 아니면 release는 null입니다. */
     public Long create(ProductForm form, List<NewOption> options, LimitedRelease release) {
+        return save(build(form, options, release));
+    }
+
+    /** 브랜드 담당자가 등록합니다. 관리자가 승인할 때까지 상점에 보이지 않습니다. */
+    public Long createForApproval(ProductForm form, List<NewOption> options, LimitedRelease release) {
+        Product product = build(form, options, release);
+        product.requestApproval();
+        return save(product);
+    }
+
+    private Product build(ProductForm form, List<NewOption> options, LimitedRelease release) {
         var sizes = new HashSet<String>();
         for (NewOption option : options) {
             if (!sizes.add(option.size().strip().toLowerCase(Locale.ROOT))) {
@@ -104,6 +118,10 @@ public class AdminProductService {
                 .createdAt(Instant.now()).build();
         product.setRelease(release);
         options.forEach(option -> product.addOption(option.size().strip(), option.stock()));
+        return product;
+    }
+
+    private Long save(Product product) {
         try {
             return productRepository.saveAndFlush(product).getId();
         } catch (DataIntegrityViolationException e) {
@@ -128,6 +146,27 @@ public class AdminProductService {
         optionRepository.findAllForUpdate(optionIds);
         product.setOnSale(onSale);
         events.publishEvent(new OptionsReplenished(optionIds));
+    }
+
+    /** 승인 전에는 재입고 알림을 신청할 수 없으므로 알릴 옵션이 없습니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void approve(Long id) {
+        findForUpdate(id).approve();
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void rejectApproval(Long id, String reason) {
+        findForUpdate(id).rejectApproval(reason.strip());
+    }
+
+    /** 거절된 상품을 고친 뒤 다시 승인을 요청합니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void requestApproval(Long id) {
+        Product product = findForUpdate(id);
+        if (product.getApproval() != ProductApproval.REJECTED) {
+            throw ApiException.conflict("거절된 상품만 다시 승인을 요청할 수 있습니다. 새로고침해 주세요.");
+        }
+        product.requestApproval();
     }
 
     /** null을 넘기면 일반 상품으로 되돌립니다. */
@@ -189,6 +228,10 @@ public class AdminProductService {
     private static ProductImage image(Product product, String imageId) {
         return product.getImages().stream().filter(i -> i.getImageId().equals(imageId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("사진을 찾을 수 없습니다."));
+    }
+
+    private Product findForUpdate(Long id) {
+        return productRepository.findForUpdate(id).orElseThrow(AdminProductService::notFound);
     }
 
     private Product find(Long id) {

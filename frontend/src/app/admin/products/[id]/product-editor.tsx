@@ -9,6 +9,7 @@ import { api } from "@/lib/client-api";
 import type { AdminProductDetail, ProductOption } from "@/lib/types";
 import { ResultText } from "../../result-text";
 import { ProductFields, readProduct } from "../product-fields";
+import { ApprovalPanel } from "./approval-panel";
 import { Photos } from "./photos";
 import { ReleaseEditor } from "./release-editor";
 
@@ -20,7 +21,7 @@ export function ProductEditor({ id }: { id: string }) {
   const sale = useAction();
   const option = useAction();
   if (!detail) return <LoadState error={error} />;
-  const { product, onSale, options, imageIds } = detail;
+  const { product, onSale, approval, rejectReason, options, imageIds } = detail;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,28 +46,32 @@ export function ProductEditor({ id }: { id: string }) {
   return (
     <>
       <h1 className="font-display text-4xl font-bold">{product.name}</h1>
-      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-        <p className={onSale ? "" : "text-alert"}>{onSale ? "판매 중" : "판매 중지"}</p>
-        <button
-          type="button"
-          disabled={sale.busy}
-          onClick={() =>
-            sale.run(async () => {
-              await api(`${url}/on-sale`, "PUT", { onSale: !onSale });
-              await load();
-            })
-          }
-          className="min-h-11 cursor-pointer underline underline-offset-4 hover:text-cobalt"
-        >
-          {onSale ? "판매 중지하기" : "다시 판매하기"}
-        </button>
-        {onSale && (
-          <Link href={`/products/${id}`} className="py-2 underline underline-offset-4 hover:text-cobalt">
-            상점에서 보기
-          </Link>
-        )}
-        <ResultText result={sale.result} />
-      </div>
+      {approval !== "APPROVED" ? (
+        <ApprovalPanel url={url} approval={approval} rejectReason={rejectReason} onChange={load} />
+      ) : (
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <p className={onSale ? "" : "text-alert"}>{onSale ? "판매 중" : "판매 중지"}</p>
+          <button
+            type="button"
+            disabled={sale.busy}
+            onClick={() =>
+              sale.run(async () => {
+                await api(`${url}/on-sale`, "PUT", { onSale: !onSale });
+                await load();
+              })
+            }
+            className="min-h-11 cursor-pointer underline underline-offset-4 hover:text-cobalt"
+          >
+            {onSale ? "판매 중지하기" : "다시 판매하기"}
+          </button>
+          {onSale && (
+            <Link href={`/products/${id}`} className="py-2 underline underline-offset-4 hover:text-cobalt">
+              상점에서 보기
+            </Link>
+          )}
+          <ResultText result={sale.result} />
+        </div>
+      )}
 
       <Photos productUrl={url} imageIds={imageIds} onChange={load} />
 

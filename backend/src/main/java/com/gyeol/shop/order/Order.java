@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.ToLongFunction;
 import lombok.*;
 
@@ -30,7 +31,6 @@ public class Order {
     @JoinColumn(name = "member_id")
     private Member member;
 
-    /** 취소하지 않았으면 가장 늦은 배송의 상태입니다. 상태로 찾고 매출을 세는 데 쓰려고 저장해 둡니다. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private OrderStatus status;
@@ -71,7 +71,7 @@ public class Order {
     @Column(nullable = false)
     private Instant orderedAt;
 
-    /** 모든 브랜드의 배송이 끝난 시각. 하나라도 남았으면 null입니다. */
+    /** 배송이 끝나지 않았으면 null입니다. */
     private Instant deliveredAt;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -133,16 +133,35 @@ public class Order {
         this.rewardPoints = rewardPoints;
     }
 
-    /** 배송 하나를 다음 단계로 넘기고, 주문의 상태를 가장 늦은 배송에 맞춥니다. */
-    void changeStatus(Shipment shipment, OrderStatus next) {
-        shipment.changeStatus(next);
-        status = shipments.stream().map(Shipment::getStatus).min(Comparator.naturalOrder()).orElseThrow();
-        if (status == OrderStatus.DELIVERED) {
-            deliveredAt = shipment.getDeliveredAt();
-        }
+    /** 여러 브랜드가 섞인 주문은 플랫폼이 모아서 한 번에 보내고, 한 브랜드의 주문은 브랜드가 직접 보냅니다. */
+    boolean isPlatformShipping() {
+        return shipments.size() > 1;
     }
 
-    /** 결제가 하나라서 일부만 취소하지 않습니다. 한 브랜드라도 배송을 시작했으면 취소할 수 없습니다. */
+    /**
+     * 모든 브랜드의 상품을 함께 다음 단계로 넘기고, 이번에 바뀐 묶음을 돌려줍니다.
+     * 브랜드마다 따로 배송하던 때의 주문은 먼저 나아간 묶음이 있을 수 있어, 가장 늦은 묶음부터 따라잡게 합니다.
+     */
+    List<Shipment> changeStatus(OrderStatus next) {
+        if (!status.canChangeTo(next)) {
+            throw ApiException.conflict("주문 상태가 이미 바뀌었거나 바꿀 수 없는 단계입니다. 새로고침해 주세요.");
+        }
+        Instant now = Instant.now();
+        var changed = shipments.stream().filter(s -> s.getStatus() == status).toList();
+        changed.forEach(s -> s.changeStatus(next, now));
+        status = next;
+        if (next == OrderStatus.DELIVERED) {
+            deliveredAt = now;
+        }
+        return changed;
+    }
+
+    /** 반품을 신청할 수 있는 마지막 시각. 배송이 끝난 상품이 없으면 null입니다. */
+    Instant getReturnableUntil() {
+        return shipments.stream().map(Shipment::getReturnableUntil).filter(Objects::nonNull)
+                .max(Comparator.naturalOrder()).orElse(null);
+    }
+
     boolean canCancel() {
         return shipments.stream().allMatch(s -> s.getStatus().canCancel());
     }
@@ -196,7 +215,7 @@ public class Order {
 
     /**
      * 완료한 반품 때문에 되돌릴 구매 적립금입니다. 환불하고 남은 결제 금액의 비율만큼만 남기므로,
-     * 전부 반품하면 쌓은 적립금을 모두 되돌립니다. 다른 브랜드의 배송이 남아 아직 쌓지 않았으면 쌓을 때 뺍니다.
+     * 전부 반품하면 쌓은 적립금을 모두 되돌립니다. 따로 배송하던 때의 주문이라 아직 쌓지 않았으면 쌓을 때 뺍니다.
      */
     long revokePoints(OrderReturn completed) {
         if (rewardPoints == 0) {
@@ -210,7 +229,7 @@ public class Order {
         return completed.getRevokedPoints();
     }
 
-    /** 배송이 모두 끝났을 때 쌓을 적립금. 그전에 먼저 받은 상품을 반품했으면 그만큼 뺍니다. */
+    /** 배송이 끝났을 때 쌓을 적립금. 따로 배송하던 때의 주문에서 먼저 받은 상품을 반품했으면 그만큼 뺍니다. */
     long earnedPoints() {
         return rewardPoints - items.stream().flatMap(i -> i.getReturns().stream())
                 .mapToLong(OrderReturn::getRevokedPoints).sum();

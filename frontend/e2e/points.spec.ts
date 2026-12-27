@@ -11,7 +11,7 @@ test("구매와 리뷰로 쌓은 적립금을 쓰고 취소하면 돌려받는�
   await addToCart(page, name);
   await expect(page.getByLabel("적립금", { exact: true })).toBeDisabled();
   await placeOrder(page);
-  await expect(main).toContainText("(배송이 모두 끝나면 적립)");
+  await expect(main).toContainText("(배송이 끝나면 적립)");
   const orderId = page.url().split("/").pop();
 
   await (await deliverAsAdmin(browser, orderId)).close();

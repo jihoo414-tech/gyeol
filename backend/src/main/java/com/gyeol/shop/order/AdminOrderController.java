@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 /** /api/admin 아래는 SecurityConfig에서 관리자만 허용합니다. */
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api/admin/orders")
 @RequiredArgsConstructor
 public class AdminOrderController {
 
@@ -19,14 +19,13 @@ public class AdminOrderController {
     public record StatusRequest(@NotNull(message = "바꿀 상태를 선택해 주세요.") OrderStatus status) {
     }
 
-    @GetMapping("/orders")
+    @GetMapping
     public PageResponse<OrderService.OrderResponse> list(@RequestParam(required = false) OrderStatus status,
                                                          @RequestParam(defaultValue = "0") int page) {
         return orderService.listAll(status, page);
     }
 
-    /** 브랜드마다 따로 보내므로 주문이 아니라 배송의 상태를 바꿉니다. */
-    @PutMapping("/shipments/{id}/status")
+    @PutMapping("/{id}/status")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest request) {
         orderService.changeStatus(id, request.status());

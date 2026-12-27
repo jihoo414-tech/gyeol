@@ -52,7 +52,6 @@ class LimitedReleaseTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
-    @Autowired TestShipping shipping;
     @Autowired ReturnService returnService;
 
     @Test
@@ -133,7 +132,7 @@ class LimitedReleaseTests {
 
         Long orderId = order(buyer, add(buyer, id, 0, 1));
         for (var next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED)) {
-            shipping.changeStatus(orderId, next);
+            orderService.changeStatus(orderId, next);
         }
         Long orderItemId = orderService.get(buyer.getId(), orderId).items().getFirst().id();
         Long returnId = returnService.request(buyer.getId(), orderId, orderItemId, 1, ReturnReason.SIZE, null, null);

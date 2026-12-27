@@ -9,10 +9,10 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface ShipmentRepository extends JpaRepository<Shipment, Long> {
 
-    @Query("select s.order.id from Shipment s where s.id = :id")
-    Optional<Long> findOrderId(Long id);
+    @Query("select s.order.id from Shipment s where s.id = :id and s.brand.id = :brandId")
+    Optional<Long> findOrderId(Long id, Long brandId);
 
-    boolean existsByIdAndBrandId(Long id, Long brandId);
+    long countByOrderId(Long orderId);
 
     /** status가 null이면 모두 찾습니다. */
     @EntityGraph(attributePaths = "order")

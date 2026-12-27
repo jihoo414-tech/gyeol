@@ -17,6 +17,7 @@ import org.hibernate.annotations.Formula;
 @Table(indexes = {
         @Index(name = "idx_product_category", columnList = "category"),
         @Index(name = "idx_product_sales_count", columnList = "salesCount"),
+        @Index(name = "idx_product_approval", columnList = "approval"),
         @Index(name = "idx_product_sub_category", columnList = "subCategory")})
 public class Product {
 
@@ -62,10 +63,17 @@ public class Product {
     @Column(nullable = false)
     private Instant createdAt;
 
-    /** false면 상점에 보이지 않고 주문할 수 없습니다. */
-    @Setter
+    /** false면 상점에 보이지 않고 주문할 수 없습니다. 승인받지 않은 상품은 늘 false입니다. */
     @Column(nullable = false)
     private boolean onSale = true;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ProductApproval approval = ProductApproval.APPROVED;
+
+    /** 승인을 거절한 이유. 거절한 상태가 아니면 null입니다. */
+    @Column(length = 200)
+    private String approvalRejectReason;
 
     /** 한정 발매가 아니면 null입니다. */
     @Setter
@@ -111,6 +119,39 @@ public class Product {
         this.discountRate = discountRate;
         this.salePrice = salePrice;
         this.colorHex = colorHex;
+    }
+
+    public void setOnSale(boolean onSale) {
+        if (onSale && approval != ProductApproval.APPROVED) {
+            throw ApiException.conflict("관리자가 승인해야 판매할 수 있습니다.");
+        }
+        this.onSale = onSale;
+    }
+
+    /** 새로 등록했거나 거절된 상품의 승인을 요청합니다. */
+    void requestApproval() {
+        onSale = false;
+        approval = ProductApproval.PENDING;
+        approvalRejectReason = null;
+    }
+
+    /** 승인하면 바로 판매합니다. */
+    void approve() {
+        requirePending();
+        approval = ProductApproval.APPROVED;
+        onSale = true;
+    }
+
+    void rejectApproval(String reason) {
+        requirePending();
+        approval = ProductApproval.REJECTED;
+        approvalRejectReason = reason;
+    }
+
+    private void requirePending() {
+        if (approval != ProductApproval.PENDING) {
+            throw ApiException.conflict("이미 처리한 상품입니다. 새로고침해 주세요.");
+        }
     }
 
     public void addOption(String size, int stock) {

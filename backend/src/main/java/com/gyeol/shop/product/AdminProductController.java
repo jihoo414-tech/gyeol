@@ -87,6 +87,11 @@ public class AdminProductController {
     public record OnSaleRequest(@NotNull(message = "판매 상태를 선택해 주세요.") Boolean onSale) {
     }
 
+    public record RejectApprovalRequest(
+            @NotBlank(message = "거절 사유를 입력해 주세요.")
+            @Size(max = 200, message = "거절 사유는 200자 이하로 입력해 주세요.") String reason) {
+    }
+
     public record StockRequest(
             @Min(value = -MAX_STOCK, message = "한 번에 10만 개까지 바꿀 수 있습니다.")
             @Max(value = MAX_STOCK, message = "한 번에 10만 개까지 바꿀 수 있습니다.") int change) {
@@ -103,8 +108,9 @@ public class AdminProductController {
 
     @GetMapping("/products")
     public PageResponse<AdminProduct> list(@RequestParam(defaultValue = "") String q,
+                                           @RequestParam(required = false) ProductApproval approval,
                                            @RequestParam(defaultValue = "0") int page) {
-        return productService.list(null, q, page);
+        return productService.list(null, q, approval, page);
     }
 
     @GetMapping("/products/{id}")
@@ -129,6 +135,18 @@ public class AdminProductController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeOnSale(@PathVariable Long id, @Valid @RequestBody OnSaleRequest request) {
         productService.changeOnSale(id, request.onSale());
+    }
+
+    @PostMapping("/products/{id}/approve")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void approve(@PathVariable Long id) {
+        productService.approve(id);
+    }
+
+    @PostMapping("/products/{id}/reject")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reject(@PathVariable Long id, @Valid @RequestBody RejectApprovalRequest request) {
+        productService.rejectApproval(id, request.reason());
     }
 
     @PutMapping("/products/{id}/release")

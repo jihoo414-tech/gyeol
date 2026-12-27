@@ -98,7 +98,7 @@ public class ReturnService {
         Long memberId = order.getMember().getId();
         pointService.changeByOrder(memberId, PointType.ORDER_REFUND, orderReturn.getRefundPoints(), order.getId());
         long revoked = order.revokePoints(orderReturn);
-        // 다른 브랜드의 배송이 남았으면 구매 적립을 아직 쌓지 않았으므로, 배송이 모두 끝날 때 빼고 쌓습니다.
+        // 따로 배송하던 때의 주문은 다른 브랜드의 배송이 남았을 수 있습니다. 그러면 구매 적립을 아직 쌓지 않았으므로 쌓을 때 뺍니다.
         if (order.getStatus() == OrderStatus.DELIVERED) {
             pointService.changeByOrder(memberId, PointType.ORDER_REVOKE, -revoked, order.getId());
         }

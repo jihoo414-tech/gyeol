@@ -192,17 +192,12 @@ export type AdminReturn = {
 
 /** onSale이 false면 상품 화면이 없습니다. returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
 export type OrderItem = Omit<CartLine, "stock" | "release"> & {
-  shipmentId: number;
   returnableQuantity: number;
   returns: ReturnInfo[];
 };
 
-/** 한 주문에서 같은 브랜드가 함께 보내는 상품 묶음. returnableUntil은 배송이 끝나지 않았으면 null입니다. */
-export type Shipment = { id: number; brand: string; status: OrderStatus; returnableUntil: string | null };
-
 export type Order = {
   id: number;
-  /** 가장 늦은 배송의 상태 */
   status: OrderStatus;
   receiverName: string;
   phone: string;
@@ -211,22 +206,29 @@ export type Order = {
   discountPrice: number;
   couponName: string | null;
   usedPoints: number;
-  /** 배송이 모두 끝나면 쌓이는 적립금 */
+  /** 배송이 끝나면 쌓이는 적립금 */
   rewardPoints: number;
   orderedAt: string;
   cancelable: boolean;
-  shipments: Shipment[];
+  /** 배송이 끝나지 않았으면 null */
+  returnableUntil: string | null;
+  /** 여러 브랜드가 섞여 플랫폼이 한 번에 배송하는 주문 */
+  platformShipping: boolean;
   items: OrderItem[];
 };
 
-/** 브랜드 담당자가 보는 주문. 자기 브랜드의 상품만 있고, productAmount는 할인을 빼기 전 금액입니다. */
+/**
+ * 브랜드 담당자가 보는 주문. 자기 브랜드의 상품만 있고, productAmount는 할인을 빼기 전 금액입니다.
+ * 플랫폼이 배송하는 주문은 받는 분의 정보가 null입니다.
+ */
 export type BrandShipment = {
   id: number;
   orderId: number;
   status: OrderStatus;
-  receiverName: string;
-  phone: string;
-  address: string;
+  platformShipping: boolean;
+  receiverName: string | null;
+  phone: string | null;
+  address: string | null;
   orderedAt: string;
   productAmount: number;
   items: { name: string; size: string; quantity: number }[];
@@ -399,9 +401,18 @@ export const PERIODS = [
 
 export type RankingItem = { product: Product; sold: number };
 
-export type AdminProduct = { product: Product; onSale: boolean; totalStock: number };
+export const PRODUCT_APPROVAL = { PENDING: "승인 대기", APPROVED: "승인됨", REJECTED: "승인 거절" } as const;
+export type ProductApproval = keyof typeof PRODUCT_APPROVAL;
 
-export type AdminProductDetail = ProductDetail & { onSale: boolean };
+/** 승인받지 않은 상품은 onSale이 늘 false입니다. */
+export type AdminProduct = { product: Product; onSale: boolean; approval: ProductApproval; totalStock: number };
+
+export type AdminProductDetail = ProductDetail & {
+  onSale: boolean;
+  approval: ProductApproval;
+  /** 승인을 거절한 이유 */
+  rejectReason: string | null;
+};
 
 export type AdminCoupon = { coupon: Coupon; totalQuantity: number; issuedQuantity: number; expired: boolean };
 

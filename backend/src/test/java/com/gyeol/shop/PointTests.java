@@ -53,7 +53,6 @@ class PointTests {
     @Autowired AdminProductService productService;
     @Autowired CartService cartService;
     @Autowired OrderService orderService;
-    @Autowired TestShipping shipping;
     @Autowired ReturnService returnService;
     @Autowired ReviewService reviewService;
     @Autowired CouponService couponService;
@@ -260,10 +259,10 @@ class PointTests {
             LoginMember buyer = member();
             Long productId = product(40);
             Long orderId = order(buyer, productId, 1, null, 0);
-            shipping.changeStatus(orderId, OrderStatus.PREPARING);
-            shipping.changeStatus(orderId, OrderStatus.SHIPPING);
+            orderService.changeStatus(orderId, OrderStatus.PREPARING);
+            orderService.changeStatus(orderId, OrderStatus.SHIPPING);
             assertThat(together(() -> reviewService.write(buyer.getId(), productId, 5, "좋아요"), () -> {
-                shipping.changeStatus(orderId, OrderStatus.DELIVERED);
+                orderService.changeStatus(orderId, OrderStatus.DELIVERED);
                 return null;
             })).isEqualTo(2);
             assertThat(balance(buyer)).isEqualTo(500);
@@ -315,7 +314,7 @@ class PointTests {
 
     private void deliver(Long orderId) {
         for (var next : List.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED)) {
-            shipping.changeStatus(orderId, next);
+            orderService.changeStatus(orderId, next);
         }
     }
 
