@@ -421,6 +421,7 @@ class PartnerTests {
         Long canceled = order(buyer, a);
         orderService.cancel(buyer.getId(), canceled);
         jdbc.update("update orders set ordered_at = '2020-11-05 03:00:00' where id in (?, ?)", orderId, canceled);
+        jdbc.update("update sales_day set stale = true");
 
         var report = salesService.report(day, day, a.brandId());
         // 상품 20,000원에서 반품한 10,000원을 뺍니다. 고객이 쓴 적립금 5,000원은 빼지 않습니다.

@@ -176,6 +176,7 @@ public class OrderService {
         stockService.restore(quantities);
         pointService.changeByOrder(memberId, PointType.ORDER_REFUND, order.getUsedPoints(), orderId);
         soldByProduct.forEach((id, quantity) -> productRepository.changeSalesCount(id, -quantity));
+        events.publishEvent(new OrderSalesChanged(order.getOrderedAt()));
     }
 
     @Transactional(readOnly = true)
@@ -240,6 +241,7 @@ public class OrderService {
             pointService.changeByOrder(memberId, PointType.ORDER_REWARD, order.earnedPoints(), orderId);
             events.publishEvent(new OrderDelivered(memberId, changed.stream().flatMap(s -> s.getItems().stream())
                     .map(OrderItem::getProductId).distinct().toList()));
+            events.publishEvent(new OrderSalesChanged(order.getOrderedAt()));
         }
     }
 

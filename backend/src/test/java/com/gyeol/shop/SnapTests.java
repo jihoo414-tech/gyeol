@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
@@ -223,6 +224,11 @@ class SnapTests {
 
         assertThat(successes(() -> snapService.like(author, id))).isEqualTo(4);
         assertThat(snapService.detail(id, null).snap().likeCount()).isEqualTo(1);
+        var others = new ConcurrentLinkedQueue<>(List.of(member("가"), member("나"), member("다"), member("라")));
+        assertThat(successes(() -> snapService.like(others.remove(), id))).isEqualTo(4);
+        assertThat(snapService.detail(id, null).snap().likeCount()).isEqualTo(5);
+        assertThat(successes(() -> snapService.unlike(author.getId(), id))).isEqualTo(4);
+        assertThat(snapService.detail(id, null).snap().likeCount()).isEqualTo(4);
     }
 
     /** 네 번 동시에 실행하고 성공한 수를 셉니다. ApiException이 아닌 오류는 테스트 실패로 처리합니다. */

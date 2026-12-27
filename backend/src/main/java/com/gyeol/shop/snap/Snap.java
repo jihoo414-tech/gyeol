@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.*;
-import org.hibernate.annotations.Formula;
 
 /** 회원이 올린 코디 사진 한 장과 사진 속 상품 */
 @Entity
@@ -44,8 +43,8 @@ public class Snap {
     @OrderColumn(name = "sort_order", nullable = false)
     private List<Product> products = new ArrayList<>();
 
-    /** 저장하지 않고 조회할 때 셉니다. */
-    @Formula("(select count(*) from snap_like l where l.snap_id = id)")
+    /** snap_like의 줄 수와 같아야 합니다. 스냅 행을 잠그고 좋아요를 저장하거나 지울 때 함께 바꿉니다. */
+    @Column(nullable = false)
     private long likeCount;
 
     public Snap(Member member, String imageId, String content, List<Product> products) {
@@ -54,5 +53,13 @@ public class Snap {
         this.content = content.strip();
         this.products.addAll(products);
         this.createdAt = Instant.now();
+    }
+
+    void addLike() {
+        likeCount++;
+    }
+
+    void removeLikes(int removed) {
+        likeCount -= removed;
     }
 }

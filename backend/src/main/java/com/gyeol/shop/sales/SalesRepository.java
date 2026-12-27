@@ -8,11 +8,11 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-/** 기간은 모두 주문한 시각으로 찾고, from은 포함하고 until은 포함하지 않습니다. */
+/** 기간은 모두 주문한 시각으로 찾고, from은 포함하고 until은 포함하지 않습니다. day는 base부터 지난 날 수입니다. */
 public interface SalesRepository extends Repository<Order, Long> {
 
     /**
-     * 하루 치 주문의 금액 합계. day는 from부터 지난 날 수이고, 취소한 주문은 따로 모읍니다.
+     * 하루 치 주문의 금액 합계. 취소한 주문은 따로 모읍니다.
      * paid는 쿠폰 할인과 적립금을 뺀 결제 금액입니다.
      */
     record DailyAmount(int day, boolean canceled, long orderCount, long paid, long couponDiscount, long usedPoints) {
@@ -27,6 +27,10 @@ public interface SalesRepository extends Repository<Order, Long> {
      * 빼기 전)입니다. returned는 완료한 반품만 세고 교환은 세지 않습니다. delivered는 배송이 끝난 주문의 수량입니다.
      */
     record ProductAmount(Long productId, long sold, long returned, long amount, long delivered) {
+        ProductAmount plus(ProductAmount other) {
+            return new ProductAmount(productId, sold + other.sold, returned + other.returned, amount + other.amount,
+                    delivered + other.delivered);
+        }
     }
 
     record ProductName(Long id, String brand, String name) {
@@ -38,25 +42,25 @@ public interface SalesRepository extends Repository<Order, Long> {
     /** 주문을 하나씩 가져오면 기간이 길 때 느리므로 DB에서 날짜별로 더합니다. */
     @Query("""
             select new com.gyeol.shop.sales.SalesRepository$DailyAmount(
-                cast(timestampdiff(day, :from, o.orderedAt) as integer) as day,
+                cast(timestampdiff(day, :base, o.orderedAt) as integer) as day,
                 case when o.status = com.gyeol.shop.order.OrderStatus.CANCELED then true else false end as canceled,
                 count(o), sum(o.totalPrice), sum(o.discountPrice), sum(o.usedPoints))
             from Order o
             where o.orderedAt >= :from and o.orderedAt < :until
             group by day, canceled
             """)
-    List<DailyAmount> sumDaily(Instant from, Instant until);
+    List<DailyAmount> sumDaily(Instant base, Instant from, Instant until);
 
     @Query("""
             select new com.gyeol.shop.sales.SalesRepository$DailyRefund(
-                cast(timestampdiff(day, :from, r.orderItem.order.orderedAt) as integer) as day, sum(r.refundPrice))
+                cast(timestampdiff(day, :base, r.orderItem.order.orderedAt) as integer) as day, sum(r.refundPrice))
             from OrderReturn r
             where r.orderItem.order.orderedAt >= :from and r.orderItem.order.orderedAt < :until
               and r.status = com.gyeol.shop.order.ReturnStatus.COMPLETED
               and r.orderItem.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED
             group by day
             """)
-    List<DailyRefund> sumDailyRefunds(Instant from, Instant until);
+    List<DailyRefund> sumDailyRefunds(Instant base, Instant from, Instant until);
 
     /** 많이 팔린 상품과 반품률에 함께 씁니다. 주문 상품을 모두 읽는 무거운 쿼리라서 한 번만 실행합니다. */
     @Query("""
@@ -78,26 +82,26 @@ public interface SalesRepository extends Repository<Order, Long> {
      */
     @Query("""
             select new com.gyeol.shop.sales.SalesRepository$DailyAmount(
-                cast(timestampdiff(day, :from, i.order.orderedAt) as integer) as day,
+                cast(timestampdiff(day, :base, i.order.orderedAt) as integer) as day,
                 case when i.order.status = com.gyeol.shop.order.OrderStatus.CANCELED then true else false end as canceled,
                 count(distinct i.shipment.id), sum(cast(i.unitPrice as long) * i.quantity), 0L, 0L)
             from OrderItem i
             where i.shipment.brand.id = :brandId and i.order.orderedAt >= :from and i.order.orderedAt < :until
             group by day, canceled
             """)
-    List<DailyAmount> sumDailyByBrand(Instant from, Instant until, Long brandId);
+    List<DailyAmount> sumDailyByBrand(Instant base, Instant from, Instant until, Long brandId);
 
     /** 고객이 실제로 돌려받은 금액이 아니라, 반품이 완료된 수량의 판매가 합계입니다. */
     @Query("""
             select new com.gyeol.shop.sales.SalesRepository$DailyRefund(
-                cast(timestampdiff(day, :from, i.order.orderedAt) as integer) as day,
+                cast(timestampdiff(day, :base, i.order.orderedAt) as integer) as day,
                 sum(cast(i.unitPrice as long) * i.returnedQuantity))
             from OrderItem i
             where i.shipment.brand.id = :brandId and i.order.orderedAt >= :from and i.order.orderedAt < :until
               and i.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED
             group by day
             """)
-    List<DailyRefund> sumDailyRefundsByBrand(Instant from, Instant until, Long brandId);
+    List<DailyRefund> sumDailyRefundsByBrand(Instant base, Instant from, Instant until, Long brandId);
 
     /** 주문 뒤에 이름이 바뀌었어도 지금 이름을 찾습니다. */
     @Query("""

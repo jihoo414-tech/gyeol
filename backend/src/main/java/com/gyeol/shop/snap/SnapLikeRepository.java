@@ -8,7 +8,8 @@ public interface SnapLikeRepository extends JpaRepository<SnapLike, Long> {
 
     boolean existsBySnapIdAndMemberId(Long snapId, Long memberId);
 
+    /** 지운 줄 수를 돌려줍니다. */
     @Modifying
     @Query("delete from SnapLike l where l.snap.id = :snapId and l.member.id = :memberId")
-    void deleteBySnapAndMember(Long snapId, Long memberId);
+    int deleteBySnapAndMember(Long snapId, Long memberId);
 }
