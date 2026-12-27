@@ -68,6 +68,14 @@ public class AdminProductController {
         }
     }
 
+    public record TimeSaleRequest(
+            @NotNull(message = "타임세일 할인율을 입력해 주세요.")
+            @Min(value = 1, message = "타임세일 할인율은 1~90%로 입력해 주세요.")
+            @Max(value = 90, message = "타임세일 할인율은 1~90%로 입력해 주세요.") Integer discountRate,
+            @NotNull(message = "시작 시각을 입력해 주세요.") Instant startsAt,
+            @NotNull(message = "종료 시각을 입력해 주세요.") Instant endsAt) {
+    }
+
     /** release를 보내지 않으면 일반 상품입니다. */
     public record CreateRequest(
             @NotNull(message = "상품 정보를 입력해 주세요.") @Valid ProductInfo product,
@@ -159,6 +167,19 @@ public class AdminProductController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeRelease(@PathVariable Long id) {
         productService.changeRelease(id, null);
+    }
+
+    /** 타임세일은 관리자만 정합니다. 브랜드 담당자는 보기만 합니다. */
+    @PutMapping("/products/{id}/time-sale")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeTimeSale(@PathVariable Long id, @Valid @RequestBody TimeSaleRequest request) {
+        productService.changeTimeSale(id, request.discountRate(), request.startsAt(), request.endsAt());
+    }
+
+    @DeleteMapping("/products/{id}/time-sale")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeTimeSale(@PathVariable Long id) {
+        productService.removeTimeSale(id);
     }
 
     @PostMapping("/products/{id}/options")

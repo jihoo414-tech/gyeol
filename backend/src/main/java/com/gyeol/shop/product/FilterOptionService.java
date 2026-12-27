@@ -3,6 +3,7 @@ package com.gyeol.shop.product;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -53,7 +54,7 @@ public class FilterOptionService {
                 .map(b -> new BrandOption(b.getId(), b.getName())).toList();
         var sizes = productRepository.findSizesInStock(s.category(), s.subCategory(), s.pattern(), s.brandId()).stream()
                 .sorted(SizeOrder.INSTANCE).toList();
-        var price = productRepository.findPriceRange(s.category(), s.subCategory(), s.pattern(), s.brandId());
+        var price = productRepository.findPriceRange(s.category(), s.subCategory(), s.pattern(), s.brandId(), Instant.now());
         return new FilterOptions(subCategories, brands, sizes, price.getMin(), price.getMax());
     }
 }

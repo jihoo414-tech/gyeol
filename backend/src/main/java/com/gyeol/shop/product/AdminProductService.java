@@ -41,15 +41,33 @@ public class AdminProductService {
     public record NewOption(String size, int stock) {
     }
 
-    public record AdminProduct(ProductSummary product, boolean onSale, ProductApproval approval, long totalStock) {
-        static AdminProduct from(Product p) {
-            return new AdminProduct(ProductSummary.from(p), p.isOnSale(), p.getApproval(),
-                    p.getOptions().stream().mapToLong(ProductOption::getStock).sum());
+    /** price는 세일 가격이고, active와 ended는 응답을 만든 시각의 상태입니다. 둘 다 false면 아직 시작하지 않았습니다. */
+    public record AdminTimeSale(int discountRate, int price, Instant startsAt, Instant endsAt, boolean active,
+                                boolean ended) {
+        /** 정한 적이 없으면 null입니다. */
+        static AdminTimeSale from(Product p) {
+            TimeSale sale = p.getTimeSale();
+            Instant now = Instant.now();
+            return sale == null ? null : new AdminTimeSale(sale.discountRate(), sale.price(), sale.startsAt(),
+                    sale.endsAt(), sale.isActiveAt(now), sale.isEndedAt(now));
         }
     }
 
-    /** rejectReason은 승인을 거절한 상태가 아니면 null입니다. */
-    public record AdminProductDetail(ProductSummary product, String description, boolean onSale,
+    public record AdminProduct(ProductSummary product, boolean onSale, ProductApproval approval, long totalStock,
+                               AdminTimeSale timeSale) {
+        static AdminProduct from(Product p) {
+            return new AdminProduct(ProductSummary.from(p), p.isOnSale(), p.getApproval(),
+                    p.getOptions().stream().mapToLong(ProductOption::getStock).sum(),
+                    AdminTimeSale.from(p));
+        }
+    }
+
+    /**
+     * rejectReason은 승인을 거절한 상태가 아니면 null입니다.
+     * product의 할인율은 타임세일 중이면 세일 할인율이므로, 고칠 때 쓰는 평소 할인율은 regularDiscountRate로 따로 보냅니다.
+     */
+    public record AdminProductDetail(ProductSummary product, int regularDiscountRate, AdminTimeSale timeSale,
+                                     String description, boolean onSale,
                                      ProductApproval approval, String rejectReason,
                                      List<OptionResponse> options, List<String> imageIds) {
     }
@@ -83,7 +101,7 @@ public class AdminProductService {
     @Transactional(readOnly = true)
     public AdminProductDetail get(Long id) {
         Product p = find(id);
-        return new AdminProductDetail(ProductSummary.from(p), p.getDescription(), p.isOnSale(),
+        return new AdminProductDetail(ProductSummary.from(p), p.getDiscountRate(), AdminTimeSale.from(p), p.getDescription(), p.isOnSale(),
                 p.getApproval(), p.getApprovalRejectReason(),
                 p.getOptions().stream().map(OptionResponse::from).toList(),
                 p.getImages().stream().map(ProductImage::getImageId).toList());
@@ -130,8 +148,10 @@ public class AdminProductService {
         }
     }
 
+    /** 정가와 타임세일을 함께 바꿔도 세일 가격이 옛 정가로 남지 않게 상품을 잠급니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void edit(Long id, ProductForm form) {
-        find(id).edit(brand(form.brand()), form.name().strip(), form.subCategory(), form.description().strip(),
+        findForUpdate(id).edit(brand(form.brand()), form.name().strip(), form.subCategory(), form.description().strip(),
                 form.listPrice(), form.discountRate(), form.colorHex());
     }
 
@@ -172,6 +192,23 @@ public class AdminProductService {
     /** null을 넘기면 일반 상품으로 되돌립니다. */
     public void changeRelease(Long id, LimitedRelease release) {
         find(id).setRelease(release);
+    }
+
+    /** startsAt이 지난 시각이면 바로 시작합니다. 진행 중인 세일을 바꾸면 가격도 바로 바뀝니다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void changeTimeSale(Long id, int discountRate, Instant startsAt, Instant endsAt) {
+        if (!endsAt.isAfter(startsAt)) {
+            throw ApiException.badRequest("종료 시각은 시작 시각보다 늦어야 합니다.");
+        }
+        if (!endsAt.isAfter(Instant.now())) {
+            throw ApiException.badRequest("종료 시각이 이미 지났습니다.");
+        }
+        findForUpdate(id).changeTimeSale(discountRate, startsAt, endsAt);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void removeTimeSale(Long id) {
+        findForUpdate(id).removeTimeSale();
     }
 
     public void addOption(Long id, String size, int stock) {

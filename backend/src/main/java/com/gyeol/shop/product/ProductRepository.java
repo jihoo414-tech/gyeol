@@ -33,16 +33,20 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + " and (:brandId is null or p.brand.id = :brandId)")
     List<SubCategory> findSubCategories(Category category, String pattern, Long brandId);
 
-    /** brandIds와 sizes가 비어 있으면 그 조건은 보지 않습니다. 사이즈는 재고가 있는 것만 찾습니다. */
+    /**
+     * brandIds와 sizes가 비어 있으면 그 조건은 보지 않습니다. 사이즈는 재고가 있는 것만 찾습니다.
+     * 가격은 now의 판매가로 찾고, 가격순 정렬(ProductSort)도 now를 씁니다.
+     */
     @EntityGraph(attributePaths = "brand")
-    @Query("select p from Product p where " + IN_SHOP + """
-              and p.salePrice between :minPrice and :maxPrice
+    @Query("select p from Product p where " + IN_SHOP + " and " + TimeSale.PRICE_AT_NOW + """
+              between :minPrice and :maxPrice
               and (:#{#brandIds.isEmpty()} = true or p.brand.id in :brandIds)
               and (:#{#sizes.isEmpty()} = true or exists (
                   select o.id from ProductOption o where o.product = p and o.stock > 0 and o.size in :sizes))
             """)
     Page<Product> search(Category category, SubCategory subCategory, String pattern,
-                         Collection<Long> brandIds, Collection<String> sizes, int minPrice, int maxPrice, Pageable pageable);
+                         Collection<Long> brandIds, Collection<String> sizes, int minPrice, int maxPrice,
+                         Instant now, Pageable pageable);
 
     @Query("select distinct b from Product p join p.brand b where " + IN_SHOP + " order by b.name")
     List<Brand> findBrands(Category category, SubCategory subCategory, String pattern);
@@ -51,9 +55,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + " and (:brandId is null or p.brand.id = :brandId)")
     List<String> findSizesInStock(Category category, SubCategory subCategory, String pattern, Long brandId);
 
-    @Query("select min(p.salePrice) as min, max(p.salePrice) as max from Product p where " + IN_SHOP
+    @Query("select min(" + TimeSale.PRICE_AT_NOW + ") as min, max(" + TimeSale.PRICE_AT_NOW + ") as max"
+            + " from Product p where " + IN_SHOP
             + " and (:brandId is null or p.brand.id = :brandId)")
-    PriceRange findPriceRange(Category category, SubCategory subCategory, String pattern, Long brandId);
+    PriceRange findPriceRange(Category category, SubCategory subCategory, String pattern, Long brandId, Instant now);
 
     /** 판매 중인 상품의 발매 시각만 읽습니다. 발매 시각이 null이어도 상품이 없는 것과 구분되도록 번호도 함께 읽습니다. */
     @Query("select p.id as id, p.release.opensAt as opensAt from Product p where p.id = :id and p.onSale")

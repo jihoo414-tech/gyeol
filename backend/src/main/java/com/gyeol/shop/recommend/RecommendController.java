@@ -6,6 +6,7 @@ import com.gyeol.shop.product.Product;
 import com.gyeol.shop.product.ProductController.ProductSummary;
 import com.gyeol.shop.product.ProductRepository;
 import com.gyeol.shop.recommend.RecommendService.Recommendation;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -32,8 +33,10 @@ public class RecommendController {
     public List<ProductSummary> similar(@PathVariable Long id) {
         Product product = productRepository.findById(id).filter(Product::isOnSale)
                 .orElseThrow(() -> ApiException.notFound("상품을 찾을 수 없습니다."));
+        Instant now = Instant.now();
         return recommendRepository.findSimilar(product.getId(), product.getCategory(), product.getSubCategory(),
-                product.getBrand().getId(), product.getSalePrice(), SIMILAR_SIZE).stream().map(ProductSummary::from).toList();
+                product.getBrand().getId(), product.priceAt(now), now, SIMILAR_SIZE).stream()
+                .map(ProductSummary::from).toList();
     }
 
     /** 본 상품의 id는 브라우저가 기억합니다. 받은 순서대로 돌려주고, 없거나 판매를 중지한 상품은 뺍니다. */

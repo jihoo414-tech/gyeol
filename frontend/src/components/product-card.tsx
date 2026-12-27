@@ -2,6 +2,7 @@ import Link from "next/link";
 import { koreanDateTime, won } from "@/lib/format";
 import type { Product } from "@/lib/types";
 import { GarmentTile } from "./garment";
+import { TimeSaleLabel } from "./time-sale";
 import { WishButton } from "./wish-button";
 
 export function Price({ product, large = false }: { product: Product; large?: boolean }) {
@@ -56,6 +57,7 @@ export function ProductGrid({ products, sold }: { products: Product[]; sold?: nu
             <p className="mt-3 text-sm text-muted">{product.brand}</p>
             <p className="mb-1 underline-offset-4 group-hover:underline">{product.name}</p>
             <Price product={product} />
+            {product.timeSale && <TimeSaleLabel endsAt={product.timeSale.endsAt} className="mt-1" />}
             <Rating product={product} />
             {product.release && (
               <p className="mt-1 text-sm font-semibold text-cobalt">

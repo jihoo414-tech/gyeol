@@ -4,6 +4,7 @@ import com.gyeol.shop.product.Product;
 import com.gyeol.shop.product.ProductController.ProductSummary;
 import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.recommend.RecommendRepository.Taste;
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -50,9 +51,10 @@ public class RecommendService {
             return new Recommendation(List.of(), List.of());
         }
 
+        Instant now = Instant.now();
         // 무게가 같으면 더 최근에 관심을 보인 쪽이 앞에 오도록 기록 순서로 정렬해 둡니다.
         List<Long> order = List.copyOf(weights.keySet());
-        List<Taste> tastes = recommendRepository.findTastes(order).stream()
+        List<Taste> tastes = recommendRepository.findTastes(order, now).stream()
                 .sorted(Comparator.comparingInt(t -> order.indexOf(t.productId()))).toList();
         List<Long> brandIds = heaviest(tastes, weights, Taste::brandId, MAX_BRANDS);
         List<Interest> interests = heaviest(tastes, weights, Taste::subCategory, MAX_INTERESTS).stream()
@@ -61,7 +63,7 @@ public class RecommendService {
         Map<Interest, List<Product>> candidates = new LinkedHashMap<>();
         for (Interest interest : interests) {
             candidates.put(interest, recommendRepository.findForMember(memberId, interest.subCategory().getCategory(),
-                    interest.subCategory(), brandIds, interest.averagePrice(), viewedIds, Limit.of(SIZE * MAX_INTERESTS)));
+                    interest.subCategory(), brandIds, interest.averagePrice(), viewedIds, now, Limit.of(SIZE * MAX_INTERESTS)));
         }
         // 이미 본 상품은 최근 본 상품에도 나오므로 새 상품으로 다 채우지 못했을 때만 넣습니다.
         Set<Long> viewed = Set.copyOf(viewedIds);
@@ -82,7 +84,7 @@ public class RecommendService {
     private static Interest interest(SubCategory subCategory, List<Taste> tastes, Map<Long, Integer> weights) {
         List<Taste> same = tastes.stream().filter(t -> t.subCategory() == subCategory).toList();
         return new Interest(subCategory, same.stream().mapToInt(t -> weights.get(t.productId())).sum(),
-                (int) same.stream().mapToInt(Taste::salePrice).average().orElseThrow());
+                (int) same.stream().mapToInt(Taste::price).average().orElseThrow());
     }
 
     /**

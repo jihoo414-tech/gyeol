@@ -9,7 +9,7 @@ import { useManageArea } from "@/components/manage-area";
 import { LoadState, useMemberData } from "@/components/member-data";
 import { Pager } from "@/components/pager";
 import { koreanDateTime, won } from "@/lib/format";
-import { PRODUCT_APPROVAL, SUB_CATEGORIES, type AdminProduct, type Page, type ProductApproval } from "@/lib/types";
+import { PRODUCT_APPROVAL, SUB_CATEGORIES, timeSaleStatus, type AdminProduct, type Page, type ProductApproval } from "@/lib/types";
 
 const APPROVAL_FILTERS: { value: ProductApproval | ""; label: string }[] = [
   { value: "", label: "전체" },
@@ -61,7 +61,7 @@ export function AdminProductList() {
         <p className="py-10 text-muted">조건에 맞는 상품이 없습니다.</p>
       ) : (
         <ul className="mt-2 border-t border-ink">
-          {data.items.map(({ product, onSale, approval, totalStock }) => (
+          {data.items.map(({ product, onSale, approval, totalStock, timeSale }) => (
             <li key={product.id} className="border-b border-line">
               <Link href={`${area}/products/${product.id}`} className="flex items-center gap-4 py-3 hover:text-cobalt">
                 <GarmentTile product={product} sizes="64px" className="h-20 w-16 shrink-0" />
@@ -71,6 +71,12 @@ export function AdminProductList() {
                   </span>
                   {product.name}
                   <span className="block text-sm text-muted">{won(product.salePrice)}</span>
+                  {timeSale && !timeSale.ended && (
+                    <span className="block text-sm text-alert">
+                      타임세일 {timeSaleStatus(timeSale)} {timeSale.discountRate}%, {koreanDateTime(timeSale.startsAt)} ~{" "}
+                      {koreanDateTime(timeSale.endsAt)}
+                    </span>
+                  )}
                   {product.release && (
                     <span className="block text-sm text-cobalt">
                       한정 발매 {koreanDateTime(product.release.opensAt)}, 1인 {product.release.limitPerMember}개

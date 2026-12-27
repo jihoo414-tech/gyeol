@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { GarmentTile } from "@/components/garment";
+import { TimeSaleLabel } from "@/components/time-sale";
 import { koreanDateTime, won } from "@/lib/format";
 import type { CartLine } from "@/lib/types";
 
@@ -8,6 +9,7 @@ export function CartRow({
   line,
   included,
   busy,
+  onSaleEnd,
   onToggle,
   onQuantity,
   onDelete,
@@ -15,6 +17,8 @@ export function CartRow({
   line: CartLine;
   included: boolean;
   busy: boolean;
+  /** 타임세일이 끝나 가격을 다시 받아야 할 때 부릅니다. */
+  onSaleEnd: () => void;
   onToggle: () => void;
   onQuantity: (quantity: number) => void;
   onDelete: () => void;
@@ -72,6 +76,7 @@ export function CartRow({
           </button>
           <p className="ml-auto font-semibold">{won(line.unitPrice * line.quantity)}</p>
         </div>
+        {line.timeSale && <TimeSaleLabel endsAt={line.timeSale.endsAt} onEnd={onSaleEnd} className="mt-2" />}
         {line.release && (
           <p className="mt-2 text-sm text-cobalt">
             {!line.release.opened && `${koreanDateTime(line.release.opensAt)} 발매, `}한 사람당{" "}

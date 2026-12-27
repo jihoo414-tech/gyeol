@@ -7,6 +7,7 @@ import { ErrorText } from "@/components/error-text";
 import { GarmentTile } from "@/components/garment";
 import { LoadState } from "@/components/member-data";
 import { Price } from "@/components/product-card";
+import { TimeSaleLabel } from "@/components/time-sale";
 import { useSession } from "@/components/session";
 import { useAction } from "@/components/use-action";
 import { useApiData } from "@/components/use-api-data";
@@ -110,6 +111,7 @@ export function SnapView({ id }: { id: string }) {
                       <p className="text-sm text-muted">{product.brand}</p>
                       <p className="mb-1 wrap-anywhere underline-offset-4 group-hover:underline">{product.name}</p>
                       <Price product={product} />
+                      {product.timeSale && <TimeSaleLabel endsAt={product.timeSale.endsAt} className="mt-1" />}
                     </div>
                   </Link>
                 </li>

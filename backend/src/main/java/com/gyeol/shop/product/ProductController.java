@@ -3,6 +3,7 @@ package com.gyeol.shop.product;
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.product.FilterOptionService.FilterOptions;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -20,15 +21,17 @@ public class ProductController {
     private final ProductRepository productRepository;
     private final FilterOptionService filterOptionService;
 
+    /** 할인율과 판매가는 응답을 만든 시각의 값입니다. 타임세일 중이면 세일 값입니다. */
     public record ProductSummary(Long id, Long brandId, String brand, String name, Category category,
                                  SubCategory subCategory, int listPrice, int discountRate, int salePrice,
                                  String colorHex, String imageId, Double averageRating, long reviewCount,
-                                 ReleaseInfo release) {
+                                 ReleaseInfo release, TimeSaleInfo timeSale) {
         public static ProductSummary from(Product p) {
+            Instant now = Instant.now();
             return new ProductSummary(p.getId(), p.getBrand().getId(), p.getBrand().getName(), p.getName(),
-                    p.getCategory(), p.getSubCategory(), p.getListPrice(), p.getDiscountRate(), p.getSalePrice(),
+                    p.getCategory(), p.getSubCategory(), p.getListPrice(), p.discountRateAt(now), p.priceAt(now),
                     p.getColorHex(), p.getMainImageId(), p.getAverageRating(), p.getReviewCount(),
-                    ReleaseInfo.from(p));
+                    ReleaseInfo.from(p), TimeSaleInfo.at(p, now));
         }
     }
 
@@ -64,7 +67,7 @@ public class ProductController {
         var sizes = params.getOrDefault("sizes", List.of()).stream().filter(s -> !s.isBlank()).toList();
         var pageable = PageRequest.of(page, size, sort.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
         return PageResponse.from(productRepository
-                .search(category, subCategory, toPattern(q), brandId, sizes, minPrice, maxPrice, pageable)
+                .search(category, subCategory, toPattern(q), brandId, sizes, minPrice, maxPrice, Instant.now(), pageable)
                 .map(ProductSummary::from));
     }
 

@@ -4,6 +4,8 @@ import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.order.OrderController.OrderRequest;
 import com.gyeol.shop.order.OrderService;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,7 +44,8 @@ class PaymentStore {
     public record PaymentState(PaymentStatus status, Long orderId, String message) {
     }
 
-    private record Row(long id, String orderUid, long amount, PaymentStatus status, String checkout, Long orderId) {
+    private record Row(long id, String orderUid, long amount, PaymentStatus status, String checkout, Long orderId,
+                       LocalDateTime createdAt) {
     }
 
     @Transactional
@@ -72,7 +75,7 @@ class PaymentStore {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     Optional<Attempt> begin(Long memberId, String orderUid, String paymentKey, long amount) {
         Row payment = jdbcClient.sql("""
-                        select id, order_uid, amount, status, checkout, order_id from payment
+                        select id, order_uid, amount, status, checkout, order_id, created_at from payment
                         where order_uid = :uid and member_id = :memberId for update""")
                 .param("uid", orderUid).param("memberId", memberId).query(Row.class).optional()
                 .orElseThrow(PaymentStore::notFound);
@@ -83,7 +86,8 @@ class PaymentStore {
         if (payment.amount() != amount) {
             throw ApiException.conflict("결제 금액이 주문 금액과 다릅니다.");
         }
-        Long orderId = orderService.placePending(memberId, jsonMapper.readValue(payment.checkout(), OrderRequest.class));
+        Long orderId = orderService.placePending(memberId, jsonMapper.readValue(payment.checkout(), OrderRequest.class),
+                payment.createdAt().toInstant(ZoneOffset.UTC));
         jdbcClient.sql("""
                         update payment set status = 'CONFIRMING', order_id = :orderId, payment_key = :paymentKey,
                             attempts = 1, confirming_at = utc_timestamp(6),

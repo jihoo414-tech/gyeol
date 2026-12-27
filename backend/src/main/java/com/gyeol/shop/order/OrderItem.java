@@ -65,7 +65,7 @@ public class OrderItem {
     @OrderBy("id")
     private List<OrderReturn> returns = new ArrayList<>();
 
-    OrderItem(Order order, Shipment shipment, ProductOption option, int quantity) {
+    OrderItem(Order order, Shipment shipment, ProductOption option, int unitPrice, int quantity) {
         var product = option.getProduct();
         this.order = order;
         this.shipment = shipment;
@@ -76,7 +76,7 @@ public class OrderItem {
         this.colorHex = product.getColorHex();
         this.imageId = product.getMainImageId();
         this.size = option.getSize();
-        this.unitPrice = product.getSalePrice();
+        this.unitPrice = unitPrice;
         this.quantity = quantity;
     }
 

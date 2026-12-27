@@ -53,6 +53,9 @@ export const SORTS = [
 /** 한정 발매 정보. opened는 서버가 응답할 때 판매를 시작했는지입니다. */
 export type Release = { opensAt: string; limitPerMember: number; opened: boolean };
 
+/** 진행 중인 타임세일. 할인율과 가격은 상품의 값이 이미 세일 값입니다. */
+export type TimeSale = { endsAt: string };
+
 /** 한정 발매 대기열에서의 내 자리. ticket이 null이면 줄을 세우지 않는 상품입니다. */
 export type QueuePlace = {
   status: "WAITING" | "ADMITTED" | "SOLD_OUT";
@@ -80,6 +83,8 @@ export type Product = {
   reviewCount: number;
   /** 한정 발매가 아니면 null */
   release: Release | null;
+  /** 타임세일 중이 아니면 null */
+  timeSale: TimeSale | null;
 };
 
 export const imageSrc = (imageId: string) => `/api/images/${imageId}`;
@@ -132,6 +137,7 @@ export type CartLine = {
   stock: number;
   onSale: boolean;
   release: Release | null;
+  timeSale: TimeSale | null;
 };
 
 export type Address = { id: number; receiverName: string; phone: string; address: string; isDefault: boolean };
@@ -236,7 +242,7 @@ export type AdminReturn = {
 };
 
 /** onSale이 false면 상품 화면이 없습니다. returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량입니다. 기간이 지나면 0입니다. */
-export type OrderItem = Omit<CartLine, "stock" | "release"> & {
+export type OrderItem = Omit<CartLine, "stock" | "release" | "timeSale"> & {
   returnableQuantity: number;
   returns: ReturnInfo[];
 };
@@ -466,10 +472,31 @@ export type RankingItem = { product: Product; sold: number };
 export const PRODUCT_APPROVAL = { PENDING: "승인 대기", APPROVED: "승인됨", REJECTED: "승인 거절" } as const;
 export type ProductApproval = keyof typeof PRODUCT_APPROVAL;
 
+/** 관리 화면의 타임세일. active와 ended가 둘 다 false면 아직 시작하지 않았습니다. */
+export type AdminTimeSale = {
+  discountRate: number;
+  price: number;
+  startsAt: string;
+  endsAt: string;
+  active: boolean;
+  ended: boolean;
+};
+
+export const timeSaleStatus = (sale: AdminTimeSale) => (sale.active ? "진행 중" : sale.ended ? "끝남" : "예정");
+
 /** 승인받지 않은 상품은 onSale이 늘 false입니다. */
-export type AdminProduct = { product: Product; onSale: boolean; approval: ProductApproval; totalStock: number };
+export type AdminProduct = {
+  product: Product;
+  onSale: boolean;
+  approval: ProductApproval;
+  totalStock: number;
+  timeSale: AdminTimeSale | null;
+};
 
 export type AdminProductDetail = ProductDetail & {
+  /** 타임세일이 아닐 때의 할인율. product.discountRate는 세일 중이면 세일 할인율입니다. */
+  regularDiscountRate: number;
+  timeSale: AdminTimeSale | null;
   onSale: boolean;
   approval: ProductApproval;
   /** 승인을 거절한 이유 */

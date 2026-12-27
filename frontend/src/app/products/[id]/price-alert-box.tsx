@@ -10,10 +10,20 @@ import { won } from "@/lib/format";
 import type { BestPrice, PriceAlert, ProductOption } from "@/lib/types";
 
 /** 고른 사이즈에 희망 가격을 겁니다. 가격은 쿠폰까지 써서 하나를 살 때를 기준으로 서버가 계산합니다. */
-export function PriceAlertBox({ productId, selected }: { productId: number; selected: ProductOption | undefined }) {
+export function PriceAlertBox({
+  productId,
+  productPrice,
+  selected,
+}: {
+  productId: number;
+  productPrice: number;
+  selected: ProductOption | undefined;
+}) {
   const { member } = useSession();
   const { data: price, load: loadPrice } = useApiData<BestPrice>(
     member ? `/api/price-alerts/products/${productId}/price` : null,
+    // 타임세일이 끝나 상품 가격이 바뀌면 내 구매가도 다시 받습니다.
+    { reloadKey: productPrice },
   );
   const { data: alerts, load: loadAlerts } = useApiData<PriceAlert[]>(member ? "/api/price-alerts" : null);
   const { busy, result, run } = useAction();

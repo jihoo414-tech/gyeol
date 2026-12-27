@@ -92,8 +92,8 @@ public class Order {
         this.orderedAt = Instant.now();
     }
 
-    public void addItem(ProductOption option, int quantity) {
-        OrderItem item = new OrderItem(this, shipmentOf(option.getProduct().getBrand()), option, quantity);
+    public void addItem(ProductOption option, int unitPrice, int quantity) {
+        OrderItem item = new OrderItem(this, shipmentOf(option.getProduct().getBrand()), option, unitPrice, quantity);
         items.add(item);
         totalPrice += item.getLinePrice();
     }

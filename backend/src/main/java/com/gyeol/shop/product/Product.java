@@ -50,7 +50,7 @@ public class Product {
     @Column(nullable = false)
     private int discountRate;
 
-    /** 실제 판매가(원). 가격순 정렬에 쓰려고 저장해 둡니다. */
+    /** 타임세일이 아닐 때의 판매가(원). 지금 판매가는 priceAt입니다. */
     @Column(nullable = false)
     private int salePrice;
 
@@ -80,6 +80,9 @@ public class Product {
     @Setter
     private LimitedRelease release;
 
+    /** 정한 적이 없으면 null입니다. 시작 전이거나 이미 끝난 세일도 들어 있습니다. */
+    private TimeSale timeSale;
+
     /** 저장하지 않고 조회할 때 셉니다. 리뷰를 쓰거나 지워도 따로 맞출 필요가 없습니다. */
     @Formula("(select count(*) from review r where r.product_id = id)")
     private long reviewCount;
@@ -107,10 +110,7 @@ public class Product {
 
     void edit(Brand brand, String name, SubCategory subCategory, String description,
               int listPrice, int discountRate, String colorHex) {
-        int salePrice = Math.toIntExact((long) listPrice * (100 - discountRate) / 100 / 10 * 10);
-        if (salePrice == 0) {
-            throw ApiException.badRequest("할인한 판매가가 10원 이상이어야 합니다. 정가나 할인율을 바꿔 주세요.");
-        }
+        int salePrice = discounted(listPrice, discountRate);
         this.brand = brand;
         this.name = name;
         this.category = subCategory.getCategory();
@@ -120,6 +120,50 @@ public class Product {
         this.discountRate = discountRate;
         this.salePrice = salePrice;
         this.colorHex = colorHex;
+        // 정가가 바뀌면 세일 가격도 바뀝니다. 끝난 세일은 그 가격으로 결제하는 중인 손님이 있을 수 있어 그대로 둡니다.
+        if (timeSale != null && !timeSale.isEndedAt(Instant.now())) {
+            changeTimeSale(timeSale.discountRate(), timeSale.startsAt(), timeSale.endsAt());
+        }
+    }
+
+    private static int discounted(int listPrice, int discountRate) {
+        int price = Math.toIntExact((long) listPrice * (100 - discountRate) / 100 / 10 * 10);
+        if (price == 0) {
+            throw ApiException.badRequest("할인한 판매가가 10원 이상이어야 합니다. 정가나 할인율을 바꿔 주세요.");
+        }
+        return price;
+    }
+
+    void changeTimeSale(int discountRate, Instant startsAt, Instant endsAt) {
+        int price = discounted(listPrice, discountRate);
+        if (price >= salePrice) {
+            throw ApiException.conflict("타임세일 가격(%,d원)이 평소 판매가(%,d원)보다 낮아야 합니다. 할인율을 확인해 주세요."
+                    .formatted(price, salePrice));
+        }
+        timeSale = new TimeSale(discountRate, price, startsAt, endsAt);
+    }
+
+    void removeTimeSale() {
+        timeSale = null;
+    }
+
+    public boolean isTimeSaleAt(Instant time) {
+        return timeSale != null && timeSale.isActiveAt(time);
+    }
+
+    /** 그 시각의 판매가(원) */
+    public int priceAt(Instant time) {
+        return isTimeSaleAt(time) ? timeSale.price() : salePrice;
+    }
+
+    /** 그 시각의 할인율(%) */
+    public int discountRateAt(Instant time) {
+        return isTimeSaleAt(time) ? timeSale.discountRate() : discountRate;
+    }
+
+    /** openedAt에 결제창을 연 손님이 now에 낼 판매가(원). 결제하는 사이 세일이 끝나도 잠시 세일 가격을 지킵니다. */
+    public int priceForPayment(Instant openedAt, Instant now) {
+        return timeSale != null && timeSale.coversPayment(openedAt, now) ? timeSale.price() : salePrice;
     }
 
     public void setOnSale(boolean onSale) {

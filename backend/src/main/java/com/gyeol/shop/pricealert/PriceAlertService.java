@@ -13,10 +13,13 @@ import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ProductRepository;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class PriceAlertService {
+
+    private static final DateTimeFormatter KOREAN_TIME = DateTimeFormatter.ofPattern("yyyy년 M월 d일 a h:mm", Locale.KOREAN)
+            .withZone(ZoneId.of("Asia/Seoul"));
 
     private final PriceAlertRepository alertRepository;
     private final ProductRepository productRepository;
@@ -43,7 +49,7 @@ public class PriceAlertService {
             ProductOption option = a.getOption();
             Product product = option.getProduct();
             return new AlertResponse(option.getId(), ProductSummary.from(product), option.getSize(), option.getStock(),
-                    a.getTargetPrice(), prices.bestPrice(a.getMember().getId(), product.getSalePrice()),
+                    a.getTargetPrice(), prices.bestPrice(a.getMember().getId(), product.priceAt(Instant.now())),
                     a.getReachedAt(), a.getReachedPrice(), a.isRead());
         }
     }
@@ -69,7 +75,7 @@ public class PriceAlertService {
     public BestPrice price(Long memberId, Long productId) {
         Product product = productRepository.findById(productId).filter(Product::isOnSale)
                 .orElseThrow(() -> ApiException.notFound("상품을 찾을 수 없습니다."));
-        return priceService.load(List.of(memberId)).bestPrice(memberId, product.getSalePrice());
+        return priceService.load(List.of(memberId)).bestPrice(memberId, product.priceAt(Instant.now()));
     }
 
     /** 같은 사이즈에 겹쳐 신청해도 하나만 남도록 옵션 행을 잠급니다. */
@@ -79,7 +85,7 @@ public class PriceAlertService {
                 .filter(o -> o.getProduct().isOnSale())
                 .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
         long price = priceService.load(List.of(memberId))
-                .bestPrice(memberId, option.getProduct().getSalePrice()).price();
+                .bestPrice(memberId, option.getProduct().priceAt(Instant.now())).price();
         if (targetPrice >= price) {
             throw ApiException.conflict("지금 구매가 %,d원보다 낮게 적어 주세요.".formatted(price));
         }
@@ -103,7 +109,7 @@ public class PriceAlertService {
     List<Long> findMembersToCheck() {
         var lowestPrices = priceService.lowestPrices();
         return alertRepository.findCandidates(Instant.now()).stream()
-                .filter(c -> lowestPrices.applyAsLong(c.salePrice()) <= c.targetPrice())
+                .filter(c -> lowestPrices.applyAsLong(c.productPrice()) <= c.targetPrice())
                 .map(PriceAlertRepository.Candidate::memberId).distinct().sorted().toList();
     }
 
@@ -115,7 +121,7 @@ public class PriceAlertService {
         var mails = new LinkedHashMap<Recipient, List<String>>();
         int count = 0;
         for (Waiting alert : alertRepository.findWaiting(memberIds, now)) {
-            BestPrice price = prices.bestPrice(alert.memberId(), alert.salePrice());
+            BestPrice price = prices.bestPrice(alert.memberId(), alert.productPrice());
             if (price.price() > alert.targetPrice()
                     || alertRepository.markReached(alert.id(), alert.targetPrice(), price.price(), now) == 0) {
                 continue;
@@ -123,7 +129,7 @@ public class PriceAlertService {
             count++;
             if (alert.emailVerified()) {
                 mails.computeIfAbsent(new Recipient(alert.email(), alert.productId(), alert.productName(),
-                        alert.brand(), price), r -> new ArrayList<>()).add(alert.size());
+                        alert.brand(), price, alert.timeSaleEndsAt()), r -> new ArrayList<>()).add(alert.size());
             }
         }
         if (mailOutbox.isEnabled()) {
@@ -136,7 +142,8 @@ public class PriceAlertService {
     }
 
     /** 가격은 사이즈마다 같으므로 한 회원이 같은 상품에 건 알림은 메일 한 통으로 묶습니다. */
-    private record Recipient(String email, Long productId, String productName, String brand, BestPrice price) {
+    private record Recipient(String email, Long productId, String productName, String brand, BestPrice price,
+                             Instant timeSaleEndsAt) {
     }
 
     private record Mail(String subject, String body) {
@@ -147,16 +154,18 @@ public class PriceAlertService {
         String coupon = price.couponName() == null ? ""
                 : "'%s' 쿠폰을 썼을 때의 가격입니다.%s\n".formatted(price.couponName(), price.received() ? ""
                         : " 아직 받지 않은 쿠폰이니 먼저 받아 주세요.\n" + mailOutbox.link("/coupons"));
+        String timeSale = to.timeSaleEndsAt() == null ? ""
+                : "타임세일 가격이라 %s까지만 살 수 있습니다.\n".formatted(KOREAN_TIME.format(to.timeSaleEndsAt()));
         return new Mail("[결] %s, 희망 가격이 됐습니다".formatted(to.productName()), """
                 지금 %,d원에 살 수 있습니다.
-                %s
+                %s%s
                 %s %s
                 사이즈: %s
                 %s
 
                 한 개만 주문할 때의 가격이고, 쿠폰 수량이나 기간에 따라 바뀔 수 있습니다.
                 희망 가격 알림을 신청한 분께 한 번만 보내는 메일입니다.
-                """.formatted(price.price(), coupon, to.brand(), to.productName(), String.join(", ", sizes),
+                """.formatted(price.price(), timeSale, coupon, to.brand(), to.productName(), String.join(", ", sizes),
                 mailOutbox.link("/products/" + to.productId())));
     }
 }
