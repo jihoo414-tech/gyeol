@@ -180,6 +180,8 @@ class ShopFlowTests {
         mvc.perform(get("/api/cart").with(user(buyer)))
                 .andExpect(jsonPath("$[0].onSale").value(false)).andExpect(jsonPath("$[0].stock").value(0));
 
+        mvc.perform(get("/api/cart/count").with(user(buyer))).andExpect(jsonPath("$.count").value(1));
+
         var remove = delete("/api/cart/" + line.id()).with(csrf());
         mvc.perform(remove.with(user(member()))).andExpect(status().isNoContent());
         assertThat(cartService.list(buyer.getId())).hasSize(1);

@@ -15,6 +15,8 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
     @EntityGraph(attributePaths = {"option.product.brand"})
     List<CartItem> findByMemberIdOrderByIdDesc(Long memberId);
 
+    long countByMemberId(Long memberId);
+
     @Query("select c.id from CartItem c where c.member.id = :memberId and c.option.id = :optionId")
     Optional<Long> findIdByOption(Long memberId, Long optionId);
 

@@ -11,6 +11,9 @@ public interface WishRepository extends JpaRepository<Wish, Long> {
     @EntityGraph(attributePaths = {"product.brand"})
     List<Wish> findByMemberIdOrderByIdDesc(Long memberId);
 
+    @Query("select w.product.id from Wish w where w.member.id = :memberId and w.product.onSale")
+    List<Long> findOnSaleProductIds(Long memberId);
+
     boolean existsByMemberIdAndProductId(Long memberId, Long productId);
 
     @Modifying

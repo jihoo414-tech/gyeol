@@ -2,6 +2,7 @@ package com.gyeol.shop.product;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
+import com.gyeol.shop.product.FilterOptionService.FilterOptions;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 public class ProductController {
 
     private final ProductRepository productRepository;
+    private final FilterOptionService filterOptionService;
 
     public record ProductSummary(Long id, Long brandId, String brand, String name, Category category,
                                  SubCategory subCategory, int listPrice, int discountRate, int salePrice,
@@ -38,16 +40,6 @@ public class ProductController {
 
     public record ProductDetail(ProductSummary product, String description, List<OptionResponse> options,
                                 List<String> imageIds) {
-    }
-
-    public record BrandOption(Long id, String name) {
-    }
-
-    /**
-     * 상품 목록에서 고를 수 있는 필터 항목. 상품이 없으면 가격은 null입니다.
-     * subCategories는 다른 하위 분류로 옮길 수 있게 지금 고른 하위 분류와 상관없이 모두 넣습니다.
-     */
-    public record FilterOptions(List<SubCategory> subCategories, List<BrandOption> brands, List<String> sizes, Integer minPrice, Integer maxPrice) {
     }
 
     @GetMapping
@@ -82,15 +74,7 @@ public class ProductController {
                                  @RequestParam(required = false) SubCategory subCategory,
                                  @RequestParam(defaultValue = "") String q,
                                  @RequestParam(required = false) Long brandId) {
-        String pattern = toPattern(q);
-        var subCategories = productRepository.findSubCategories(category, pattern, brandId).stream().sorted().toList();
-        var brands = productRepository.findBrands(category, subCategory, pattern).stream()
-                .filter(b -> brandId == null || b.getId().equals(brandId))
-                .map(b -> new BrandOption(b.getId(), b.getName())).toList();
-        var sizes = productRepository.findSizesInStock(category, subCategory, pattern, brandId).stream()
-                .sorted(SizeOrder.INSTANCE).toList();
-        var price = productRepository.findPriceRange(category, subCategory, pattern, brandId);
-        return new FilterOptions(subCategories, brands, sizes, price.getMin(), price.getMax());
+        return filterOptionService.get(category, subCategory, toPattern(q), brandId);
     }
 
     @GetMapping("/{id}")

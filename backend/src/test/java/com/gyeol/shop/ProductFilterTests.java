@@ -116,6 +116,16 @@ class ProductFilterTests {
     }
 
     @Test
+    void 필터_항목은_잠시_기억하고_목록은_바로_바뀐다() throws Exception {
+        mvc.perform(get("/api/products/filters").param("q", key)).andExpect(jsonPath("$.brands.length()").value(2));
+        expectNames("셔츠", "니트", "바지").search();
+        Product shirt = product(first, "양말", SubCategory.TSHIRT, 5000, "S", 1, "M", 1);
+
+        mvc.perform(get("/api/products/filters").param("q", key)).andExpect(jsonPath("$.minPrice").value(10000));
+        expectNames("셔츠", "니트", "바지", shirt.getName()).search();
+    }
+
+    @Test
     void 브랜드_목록과_상세는_판매_중인_상품만_센다() throws Exception {
         mvc.perform(get("/api/brands")).andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)].productCount".formatted(first.getId()), contains(2)))

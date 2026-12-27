@@ -225,6 +225,8 @@ class ReviewWishTests {
                     .andExpect(status().isNoContent());
         }
         mvc.perform(put("/api/wishes/999999").with(user(member)).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/wishes/ids").with(user(member)))
+                .andExpect(jsonPath("$.length()").value(2));
         mvc.perform(get("/api/wishes").with(user(member)))
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].id").value(second.getId()));

@@ -45,6 +45,12 @@ public class CartService {
         return cartItemRepository.findByMemberIdOrderByIdDesc(memberId).stream().map(CartLine::from).toList();
     }
 
+    /** 수량이 아니라 담은 줄 수입니다. */
+    @Transactional(readOnly = true)
+    public long count(Long memberId) {
+        return cartItemRepository.countByMemberId(memberId);
+    }
+
     /** 주문과 같이 장바구니, 재고 순서로 잠급니다. 잠근 다음에 읽은 값이 최신이도록 READ_COMMITTED로 실행합니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void add(Long memberId, Long optionId, int quantity) {

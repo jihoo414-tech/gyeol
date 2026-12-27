@@ -104,6 +104,35 @@ class LoginTests {
         mvc.perform(get("/api/cart").cookie(session)).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void 접속_시각은_5분에_한_번만_저장하고_로그아웃하면_바로_끝난다() throws Exception {
+        String email = member("session");
+        var session = login(email, PASSWORD).andReturn().getResponse().getCookie("SESSION");
+        long loggedInAt = lastAccess(email);
+        Thread.sleep(5);
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isOk());
+        assertThat(lastAccess(email)).isEqualTo(loggedInAt);
+
+        jdbcClient.sql("""
+                        update SPRING_SESSION set LAST_ACCESS_TIME = LAST_ACCESS_TIME - 300000,
+                          EXPIRY_TIME = EXPIRY_TIME - 300000 where PRINCIPAL_NAME = :email""")
+                .param("email", email).update();
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isOk());
+        assertThat(lastAccess(email)).isGreaterThan(loggedInAt);
+        assertThat(jdbcClient.sql("""
+                        select (EXPIRY_TIME - LAST_ACCESS_TIME) / 60000 from SPRING_SESSION where PRINCIPAL_NAME = :email""")
+                .param("email", email).query(Integer.class).single()).isEqualTo(120);
+
+        mvc.perform(post("/api/auth/logout").cookie(session).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(jsonPath("$").doesNotExist());
+        mvc.perform(get("/api/cart").cookie(session)).andExpect(status().isUnauthorized());
+    }
+
+    private long lastAccess(String email) {
+        return jdbcClient.sql("select LAST_ACCESS_TIME from SPRING_SESSION where PRINCIPAL_NAME = :email")
+                .param("email", email).query(Long.class).single();
+    }
+
     private String member(String prefix) {
         String email = prefix + "-" + UUID.randomUUID() + "@example.com";
         memberService.signUp(email, PASSWORD, "테스터");
