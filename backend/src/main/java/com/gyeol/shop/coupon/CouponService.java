@@ -1,8 +1,8 @@
 package com.gyeol.shop.coupon;
 
 import com.gyeol.shop.common.ApiException;
-import com.gyeol.shop.grade.GradeService;
-import com.gyeol.shop.grade.MemberGrade;
+import com.gyeol.shop.member.GradeReader;
+import com.gyeol.shop.member.MemberGrade;
 import com.gyeol.shop.member.MemberRepository;
 import java.time.Instant;
 import java.util.List;
@@ -20,7 +20,7 @@ public class CouponService {
     private final CouponRepository couponRepository;
     private final MemberCouponRepository memberCouponRepository;
     private final MemberRepository memberRepository;
-    private final GradeService gradeService;
+    private final GradeReader gradeReader;
 
     public record CouponInfo(Long id, String name, DiscountType discountType, int discountValue,
                              int minOrderPrice, Integer maxDiscountPrice, Instant expiresAt,
@@ -46,7 +46,7 @@ public class CouponService {
         Set<Long> received = memberId == null ? Set.of()
                 : memberCouponRepository.findByMemberIdOrderByIdDesc(memberId).stream()
                         .map(m -> m.getCoupon().getId()).collect(Collectors.toSet());
-        MemberGrade grade = memberId == null ? null : gradeService.gradeOf(memberId);
+        MemberGrade grade = memberId == null ? null : gradeReader.gradeOf(memberId);
         return couponRepository.findByExpiresAtAfterOrderById(Instant.now()).stream()
                 .map(c -> new AvailableCoupon(CouponInfo.from(c), c.isSoldOut(), received.contains(c.getId()),
                         grade != null && !grade.isAtLeast(c.getMinGrade())))
@@ -72,7 +72,7 @@ public class CouponService {
         if (memberCouponRepository.existsByMemberIdAndCouponId(memberId, couponId)) {
             throw ApiException.conflict("이미 받은 쿠폰입니다.");
         }
-        if (!gradeService.gradeOf(memberId).isAtLeast(coupon.getMinGrade())) {
+        if (!gradeReader.gradeOf(memberId).isAtLeast(coupon.getMinGrade())) {
             throw ApiException.conflict("%s 등급부터 받을 수 있는 쿠폰입니다.".formatted(coupon.getMinGrade().getLabel()));
         }
         coupon.issue();

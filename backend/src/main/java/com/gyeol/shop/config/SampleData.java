@@ -1,7 +1,7 @@
 package com.gyeol.shop.config;
 
 import com.gyeol.shop.coupon.*;
-import com.gyeol.shop.grade.MemberGrade;
+import com.gyeol.shop.member.MemberGrade;
 import com.gyeol.shop.product.*;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

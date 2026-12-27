@@ -23,6 +23,7 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -44,6 +45,7 @@ public class OrderService {
     private final MemberRepository memberRepository;
     private final MemberCouponRepository memberCouponRepository;
     private final PointService pointService;
+    private final ApplicationEventPublisher events;
 
     /** returnableQuantity는 지금 반품이나 교환을 신청할 수 있는 수량이고, onSale은 상품을 지금도 파는지입니다. */
     public record OrderLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
@@ -176,7 +178,7 @@ public class OrderService {
         return orders.stream().map(order -> OrderResponse.from(order, onSaleIds)).toList();
     }
 
-    /** 배송이 끝나면 구매 적립금과, 배송 전에 미리 쓴 리뷰의 적립금을 쌓습니다. */
+    /** 배송이 끝나면 구매 적립금을 쌓습니다. 배송 전에 미리 쓴 리뷰의 적립금은 이벤트를 받은 리뷰 모듈이 같은 트랜잭션에서 쌓습니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeStatus(Long orderId, OrderStatus next) {
         Order order = orderRepository.findForUpdate(orderId).orElseThrow(OrderService::notFound);
@@ -184,8 +186,8 @@ public class OrderService {
         if (next == OrderStatus.DELIVERED) {
             Long memberId = order.getMember().getId();
             pointService.changeByOrder(memberId, PointType.ORDER_REWARD, order.getRewardPoints(), orderId);
-            order.getItems().stream().map(OrderItem::getProductId).distinct()
-                    .forEach(productId -> pointService.syncReviewReward(memberId, productId));
+            events.publishEvent(new OrderDelivered(memberId,
+                    order.getItems().stream().map(OrderItem::getProductId).distinct().toList()));
         }
     }
 

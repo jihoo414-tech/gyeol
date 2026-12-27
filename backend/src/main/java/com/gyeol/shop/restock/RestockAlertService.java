@@ -2,6 +2,7 @@ package com.gyeol.shop.restock;
 
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.member.MemberRepository;
+import com.gyeol.shop.product.OptionsReplenished;
 import com.gyeol.shop.product.ProductController.ProductSummary;
 import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
@@ -9,8 +10,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -53,6 +56,13 @@ public class RestockAlertService {
         }
         alertRepository.findByMemberIdAndOptionId(memberId, optionId).ifPresentOrElse(RestockAlert::waitAgain,
                 () -> alertRepository.save(new RestockAlert(memberRepository.getReferenceById(memberId), option)));
+    }
+
+    /** 재고를 바꾼 트랜잭션 안에서 바로 실행되어 함께 저장되거나 취소됩니다. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markRestocked(OptionsReplenished event) {
+        alertRepository.markRestocked(event.optionIds(), Instant.now());
     }
 
     @Transactional

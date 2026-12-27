@@ -3,15 +3,14 @@ package com.gyeol.shop.product;
 import com.gyeol.shop.common.ApiException;
 import com.gyeol.shop.common.PageResponse;
 import com.gyeol.shop.image.ImageService;
-import com.gyeol.shop.order.OrderRepository;
 import com.gyeol.shop.product.ProductController.OptionResponse;
 import com.gyeol.shop.product.ProductController.ProductSummary;
-import com.gyeol.shop.restock.RestockAlertRepository;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -31,9 +30,9 @@ public class AdminProductService {
     private final ProductRepository productRepository;
     private final ProductOptionRepository optionRepository;
     private final BrandRepository brandRepository;
-    private final RestockAlertRepository restockAlertRepository;
+    private final ApplicationEventPublisher events;
     private final ImageService imageService;
-    private final OrderRepository orderRepository;
+    private final ProductImageUsage imageUsage;
 
     public record ProductForm(String brand, String name, SubCategory subCategory, String description,
                               int listPrice, int discountRate, String colorHex) {
@@ -112,7 +111,7 @@ public class AdminProductService {
         var optionIds = product.getOptions().stream().map(ProductOption::getId).toList();
         optionRepository.findAllForUpdate(optionIds);
         product.setOnSale(onSale);
-        restockAlertRepository.markRestocked(optionIds, Instant.now());
+        events.publishEvent(new OptionsReplenished(optionIds));
     }
 
     /** null을 넘기면 일반 상품으로 되돌립니다. */
@@ -143,7 +142,7 @@ public class AdminProductService {
         ProductOption option = optionRepository.findAllForUpdate(List.of(optionId)).stream().findFirst()
                 .orElseThrow(() -> ApiException.notFound("상품 옵션을 찾을 수 없습니다."));
         option.adjustStock(change);
-        restockAlertRepository.markRestocked(List.of(optionId), Instant.now());
+        events.publishEvent(new OptionsReplenished(List.of(optionId)));
         return option.getStock();
     }
 
@@ -166,8 +165,7 @@ public class AdminProductService {
         Product product = find(id);
         product.getImages().remove(image(product, imageId));
         productRepository.flush();
-        // 이미 주문한 고객의 주문 내역에는 사진이 계속 보여야 합니다.
-        if (!orderRepository.existsByItemsImageId(imageId)) {
+        if (!imageUsage.isUsed(imageId)) {
             imageService.delete(imageId);
         }
     }

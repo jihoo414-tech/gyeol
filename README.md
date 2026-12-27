@@ -39,7 +39,7 @@
 | 프론트엔드 | Next.js 16, TypeScript, Tailwind CSS 4 |
 | 백엔드 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA, Lombok |
 | DB | MySQL 9.7, Flyway |
-| 테스트 | JUnit, Testcontainers, Playwright |
+| 테스트 | JUnit, Testcontainers, Spring Modulith(모듈 경계 검사), Playwright |
 
 ```mermaid
 flowchart LR
@@ -74,6 +74,14 @@ loadtest/                   부하 테스트와 개선 전후 수치
 ```
 
 ### 코드를 고칠 때 지킬 점
+
+- **모듈 경계**: `com.gyeol.shop` 바로 아래 폴더를 하나의 모듈로 봅니다. 모듈끼리 서로 돌아가며 참조하면 `ModuleTests`가 실패합니다. JPQL 문자열 안의 참조는 검사하지 못하므로 직접 확인해야 합니다. 이미 나를 쓰는 모듈에 알릴 일은 이벤트로, 물어볼 일은 인터페이스로 풀어냅니다.
+- **이벤트**: 아래 이벤트는 낸 쪽의 트랜잭션 안에서 바로 처리되고, 받는 쪽이 실패하면 함께 취소됩니다. 받는 쪽도 행을 잠그므로 이벤트를 내는 위치를 옮길 때는 잠그는 순서를 확인합니다.
+
+  | 이벤트 | 내는 때 | 받는 쪽 |
+  |---|---|---|
+  | `OptionsReplenished` | 재고나 판매 상태가 바뀜 | `restock`: 재입고 알림 |
+  | `OrderDelivered`, `ProductReturned` | 배송 완료, 반품 완료 | `review`: 리뷰 적립금 |
 
 - **잠그는 순서**: 주문은 재고, 쿠폰, 적립금을 한 트랜잭션에서 바꾸고 행을 잠가 초과 판매와 중복 주문을 막습니다. 서로 기다리다 멈추지 않도록 장바구니나 주문, 재고, 쿠폰, 회원, 상품 순서로 잠급니다.
 - **재고 되돌리기**: 취소나 반품으로 재고를 되돌릴 때는 `StockService.restore`를 씁니다. 그래야 재입고 알림이 빠지지 않습니다.
@@ -115,7 +123,7 @@ loadtest/                   부하 테스트와 개선 전후 수치
 |---|---|---|
 | 구매 금액 | 최근 6개월 안에 배송 완료된 주문의 결제 금액에서 완료된 반품의 환불 금액을 뺌 | `GradeService` |
 | 구매 적립 | 주문할 때의 등급으로 적립률을 정하고, 배송이 끝나면 쌓음 | `PointService` |
-| 리뷰 적립 | 배송이 끝난 상품마다 한 번 500원. 리뷰를 지우거나 상품을 모두 반품하면 되돌림 | `PointService` |
+| 리뷰 적립 | 배송이 끝난 상품마다 한 번 500원. 리뷰를 지우거나 상품을 모두 반품하면 되돌림 | `ReviewRewardService` |
 | 사용 | 1원부터 결제 금액 전액까지. 유효 기간 없음 | `Order` |
 | 되돌리기 | 반품하면 쌓인 구매 적립도 비율대로 되돌림. 이미 썼으면 잔액이 음수가 될 수 있음 | `Order` |
 | 등급 쿠폰 | 받을 때만 등급을 확인하고, 받은 뒤 등급이 내려가도 쓸 수 있음 | `CouponService` |
