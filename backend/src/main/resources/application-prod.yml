@@ -5,6 +5,15 @@ server:
       cookie:
         # HTTPS로 접속할 때만 쿠키를 보냅니다. CSRF 쿠키도 이 값을 따릅니다(SecurityConfig).
         secure: true
+spring:
+  mail:
+    properties:
+      # 암호화하지 않은 연결로 메일 계정과 고객 이메일을 보내지 않습니다.
+      mail.smtp.starttls.required: true
 app:
+  mail:
+    # 메일 서버를 넣으면 이 둘도 꼭 넣어야 합니다.
+    from: ${MAIL_FROM:}
+    site-url: ${SITE_URL:}
   seed:
     enabled: false

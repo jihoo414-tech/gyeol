@@ -497,3 +497,24 @@ export type StockGroup = {
 };
 
 export type StockReport = { lowStockLimit: number; low: StockGroup; soldOut: StockGroup };
+
+export type MailStatus = "PENDING" | "SENT" | "FAILED";
+
+export const MAIL_STATUS: Record<MailStatus, string> = {
+  FAILED: "실패",
+  PENDING: "대기",
+  SENT: "보냄",
+};
+
+/** nextAttemptAt은 대기 중일 때만, sentAt은 보냈을 때만 있습니다. */
+export type Mail = {
+  id: number;
+  recipient: string;
+  subject: string;
+  status: MailStatus;
+  attempts: number;
+  nextAttemptAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  sentAt: string | null;
+};
