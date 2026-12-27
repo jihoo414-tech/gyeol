@@ -39,6 +39,21 @@ test("타임세일을 정하면 남은 시간과 세일 가격이 나오고, 끝
   await expect(card).toContainText("40%30,000원");
   await expect(card).toContainText(/타임세일 [\d,]+일 \d+시간 남음/);
 
+  // 세일 화면에는 세일 중인 상품만 모이고, 고른 조건은 세일 안에서만 찾습니다.
+  await page.getByRole("banner").getByRole("link", { name: "세일", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "타임세일" })).toBeVisible();
+  const visibleCard = card.filter({ visible: true });
+  await expect(visibleCard).toContainText("40%30,000원");
+  const sorts = page.getByRole("navigation", { name: "정렬" }).filter({ visible: true });
+  await expect(sorts.getByRole("link", { name: "마감 임박순" })).toHaveAttribute("aria-current", "true");
+  await sorts.getByRole("link", { name: "낮은 가격순" }).click();
+  await expect(page).toHaveURL(/\/sale\?sort=PRICE_ASC/);
+  await expect(visibleCard).toBeVisible();
+  await page.goto("/sale?maxPrice=1");
+  await expect(page.getByRole("main").getByText("지금 이 조건으로 세일 중인 상품이 없습니다")).toBeVisible();
+  await page.getByRole("link", { name: "세일 상품 모두 보기" }).click();
+  await expect(visibleCard).toBeVisible();
+
   // 화면을 열어 둔 채 끝나는 시각이 되면 새로고침하지 않아도 평소 가격이 됩니다.
   await page.clock.install({ time: new Date("2099-12-31T02:59:00Z") });
   await page.goto(shopUrl);
@@ -49,6 +64,10 @@ test("타임세일을 정하면 남은 시간과 세일 가격이 나오고, 끝
   await page.clock.runFor(70_000);
   await expect(main).toContainText("50,000원");
   await expect(main).not.toContainText("타임세일");
+  await page.goto("/sale");
+  await expect(page.getByRole("heading", { level: 1, name: "타임세일" })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(main).not.toContainText(name);
 
   // 세일 가격을 보던 장바구니에서 세일이 끝난 뒤에 주문하면 바뀐 금액을 먼저 보여 줍니다.
   await startSale();

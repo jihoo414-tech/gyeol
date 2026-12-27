@@ -37,6 +37,9 @@ export function Header() {
           <Link href="/rankings" className="shrink-0 py-2 hover:text-cobalt">
             랭킹
           </Link>
+          <Link href="/sale" className="shrink-0 py-2 hover:text-cobalt">
+            세일
+          </Link>
           <Link href="/brands" className="shrink-0 py-2 hover:text-cobalt">
             브랜드
           </Link>

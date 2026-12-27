@@ -121,6 +121,32 @@ class TimeSaleTests {
     }
 
     @Test
+    void 세일_중인_상품만_모아_먼저_끝나는_순서로_본다() throws Exception {
+        Long later = product("셔츠", 100_000, 0);
+        Long sooner = product("니트", 60_000, 0);
+        Long before = product("코트", 80_000, 0);
+        Long ended = product("바지", 70_000, 0);
+        Long stopped = product("치마", 90_000, 0);
+        product("가방", 50_000, 30);
+        productService.changeTimeSale(later, 50, NOW, TOMORROW.plusSeconds(60));
+        productService.changeTimeSale(sooner, 50, NOW, TOMORROW);
+        productService.changeTimeSale(before, 50, TOMORROW, TOMORROW.plusSeconds(60));
+        productService.changeTimeSale(ended, 50, NOW, TOMORROW);
+        end(ended);
+        productService.changeTimeSale(stopped, 50, NOW, TOMORROW);
+        jdbc.update("update product set on_sale = false where id = ?", stopped);
+
+        mvc.perform(get("/api/products").param("q", key).param("timeSale", "true").param("sort", "ENDING_SOON"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id", contains(ids(sooner, later))))
+                .andExpect(jsonPath("$.totalItems").value(2));
+        mvc.perform(get("/api/products/filters").param("q", key).param("timeSale", "true"))
+                .andExpect(jsonPath("$.minPrice").value(30_000)).andExpect(jsonPath("$.maxPrice").value(50_000));
+        // 세일이 아닌 상품까지 이 순서로 보면 시작하지 않은 세일이 드러납니다.
+        mvc.perform(get("/api/products").param("sort", "ENDING_SOON")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void 장바구니와_주문도_그때의_가격이고_주문한_가격은_남는다() {
         LoginMember buyer = member();
         Long id = product("셔츠", 100_000, 0);
