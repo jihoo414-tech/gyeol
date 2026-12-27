@@ -6,5 +6,19 @@ scrape_configs:
   - job_name: gyeol-backend
     metrics_path: /actuator/prometheus
     static_configs:
-      # 서버를 늘리면 여기에 주소를 더합니다.
+      # 서버를 늘리면 아래 gyeol-ready와 함께 두 곳에 주소를 더합니다.
       - targets: ["host.docker.internal:8081"]
+  # 요청을 받을 준비가 되었는지 밖에서 물어봅니다. 5초(scrape_interval) 안에 답하지 않아도 실패로 봅니다.
+  - job_name: gyeol-ready
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    static_configs:
+      - targets: ["host.docker.internal:8081"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+      - source_labels: [__address__]
+        target_label: __param_target
+        replacement: http://$1/actuator/health/readiness
+      - target_label: __address__
+        replacement: blackbox:9115

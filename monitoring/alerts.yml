@@ -9,6 +9,13 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} 서버가 30초 넘게 응답하지 않습니다."
+      - alert: 요청_처리_불가
+        # DB가 멈추면 요청이 끝나지 않아 오류율과 응답 시간에 늦게 나타납니다. 그래서 밖에서 준비 상태를 직접 물어봅니다.
+        expr: probe_success{job="gyeol-ready"} == 0 unless on (instance) up{job="gyeol-backend"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }} 서버는 켜져 있지만 30초 넘게 요청을 받을 준비가 되지 않았습니다. DB를 확인하세요."
       - alert: 서버_오류_증가
         # 요청이 적을 때 한 번의 실패로 울리지 않도록 건수도 봅니다.
         expr: |
@@ -27,12 +34,6 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "고객 요청의 p95 응답 시간이 {{ $value | humanizeDuration }}입니다."
-      - alert: DB_연결_실패
-        # DB가 멈추면 요청이 끝나지 않아 오류율과 응답 시간에는 늦게 나타납니다. 연결을 기다리다 포기한 것이 먼저 보입니다.
-        expr: increase(hikaricp_connections_timeout_total[1m]) > 0
-        labels: {severity: critical}
-        annotations:
-          summary: "{{ $labels.instance }}에서 DB 연결을 기다리다 실패한 요청이 있습니다. DB가 켜져 있는지 확인하세요."
       - alert: DB_연결_부족
         expr: hikaricp_connections_pending > 0
         for: 30s

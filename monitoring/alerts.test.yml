@@ -65,19 +65,24 @@ tests:
     alert_rule_test:
       - {eval_time: 8m, alertname: 응답_느림}
 
-  - name: DB 연결을 기다리다 포기한 요청이 생기면 바로 울린다
+  - name: 서버는 켜져 있는데 준비되지 않으면 울리고, 서버가 꺼졌으면 겹쳐 울리지 않는다
     interval: 15s
     input_series:
-      - series: hikaricp_connections_timeout_total{instance="a", pool="p"}
-        values: 0x4 10x20
+      - series: up{job="gyeol-backend", instance="a"}
+        values: 1x20
+      - series: probe_success{job="gyeol-ready", instance="a"}
+        values: 1x4 0x16
+      - series: up{job="gyeol-backend", instance="b"}
+        values: 0x20
+      - series: probe_success{job="gyeol-ready", instance="b"}
+        values: 0x20
     alert_rule_test:
-      - {eval_time: 1m, alertname: DB_연결_실패}
-      - eval_time: 1m15s
-        alertname: DB_연결_실패
+      - {eval_time: 1m30s, alertname: 요청_처리_불가}
+      - eval_time: 2m
+        alertname: 요청_처리_불가
         exp_alerts:
-          - exp_labels: {severity: critical, instance: a, pool: p}
-            exp_annotations: {summary: a에서 DB 연결을 기다리다 실패한 요청이 있습니다. DB가 켜져 있는지 확인하세요.}
-      - {eval_time: 4m, alertname: DB_연결_실패}
+          - exp_labels: {severity: critical, job: gyeol-ready, instance: a}
+            exp_annotations: {summary: a 서버는 켜져 있지만 30초 넘게 요청을 받을 준비가 되지 않았습니다. DB를 확인하세요.}
 
   - name: DB 연결을 잠깐 기다린 것으로는 울리지 않는다
     interval: 15s
