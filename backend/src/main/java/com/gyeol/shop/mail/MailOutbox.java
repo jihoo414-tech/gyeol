@@ -47,6 +47,9 @@ public class MailOutbox {
     record Claimed(long id, String recipient, String subject, String body, int attempts) {
     }
 
+    private record Due(long id, String recipient, String subject, String body, int attempts, boolean expired) {
+    }
+
     /** nextAttemptAt은 기다리는 중일 때만 있습니다. */
     public record MailResponse(long id, String recipient, String subject, MailStatus status, int attempts,
                                Instant nextAttemptAt, String lastError, Instant createdAt, Instant sentAt) {
@@ -68,6 +71,12 @@ public class MailOutbox {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(List<String> recipients, String subject, String body) {
+        enqueue(recipients, subject, body, null);
+    }
+
+    /** 인증번호처럼 validFor가 지나면 쓸모없는 메일. 그때까지 못 보내면 보내지 않고, 보낸 뒤에는 본문을 지웁니다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueue(List<String> recipients, String subject, String body, Duration validFor) {
         if (!settings.enabled) {
             return;
         }
@@ -76,11 +85,14 @@ public class MailOutbox {
         for (int from = 0; from < recipients.size(); from += INSERT_SIZE) {
             var chunk = recipients.subList(from, Math.min(from + INSERT_SIZE, recipients.size()));
             var insert = jdbcClient.sql("""
-                    insert into mail_message (recipient, subject, body, status, attempts, next_attempt_at, created_at)
+                    insert into mail_message (recipient, subject, body, status, attempts, next_attempt_at, created_at,
+                                              expires_at)
                     values\s""" + IntStream.range(0, chunk.size())
-                    .mapToObj(i -> "(:r" + i + ", :subject, :body, 'PENDING', 0, utc_timestamp(6), utc_timestamp(6))")
+                    .mapToObj(i -> "(:r" + i + ", :subject, :body, 'PENDING', 0, utc_timestamp(6), utc_timestamp(6),"
+                            + " utc_timestamp(6) + interval :seconds second)")
                     .collect(Collectors.joining(", ")))
-                    .param("subject", oneLine).param("body", body);
+                    .param("subject", oneLine).param("body", body)
+                    .param("seconds", validFor == null ? null : validFor.toSeconds());
             for (int i = 0; i < chunk.size(); i++) {
                 insert = insert.param("r" + i, chunk.get(i));
             }
@@ -96,14 +108,15 @@ public class MailOutbox {
     Optional<Claimed> claim() {
         while (true) {
             var due = jdbcClient.sql("""
-                    select id, recipient, subject, body, attempts from mail_message
+                    select id, recipient, subject, body, attempts,
+                        coalesce(expires_at <= utc_timestamp(6), false) expired from mail_message
                     where status = 'PENDING' and next_attempt_at <= utc_timestamp(6)
-                    order by next_attempt_at limit 1 for update skip locked""").query(Claimed.class).optional();
+                    order by next_attempt_at limit 1 for update skip locked""").query(Due.class).optional();
             if (due.isEmpty()) {
-                return due;
+                return Optional.empty();
             }
-            Claimed mail = due.get();
-            if (mail.attempts() < MAX_ATTEMPTS) {
+            Due mail = due.get();
+            if (!mail.expired() && mail.attempts() < MAX_ATTEMPTS) {
                 jdbcClient.sql("""
                                 update mail_message set attempts = attempts + 1,
                                     next_attempt_at = utc_timestamp(6) + interval :seconds second
@@ -112,15 +125,20 @@ public class MailOutbox {
                 return Optional.of(new Claimed(mail.id(), mail.recipient(), mail.subject(), mail.body(),
                         mail.attempts() + 1));
             }
-            jdbcClient.sql("update mail_message set status = 'FAILED', last_error = :error where id = :id")
-                    .param("error", "보내는 중에 서버가 꺼져 결과를 알 수 없습니다.").param("id", mail.id()).update();
+            jdbcClient.sql("""
+                            update mail_message set status = 'FAILED', last_error = :error,
+                                body = if(expires_at is null, body, '')
+                            where id = :id""")
+                    .param("error", mail.expired() ? "쓸 수 있는 시간이 지나 보내지 않았습니다."
+                            : "보내는 중에 서버가 꺼져 결과를 알 수 없습니다.").param("id", mail.id()).update();
         }
     }
 
     @Transactional
     void markSent(Claimed mail) {
         jdbcClient.sql("""
-                        update mail_message set status = 'SENT', sent_at = utc_timestamp(6), last_error = null
+                        update mail_message set status = 'SENT', sent_at = utc_timestamp(6), last_error = null,
+                            body = if(expires_at is null, body, '')
                         where id = :id and status = 'PENDING' and attempts = :attempts""")
                 .param("id", mail.id()).param("attempts", mail.attempts()).update();
     }

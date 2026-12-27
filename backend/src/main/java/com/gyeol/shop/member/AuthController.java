@@ -23,11 +23,14 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final MemberService memberService;
+    private final EmailVerificationService verificationService;
+    private final PasswordResetService passwordResetService;
     private final LoginAttemptService loginAttemptService;
     private final ManagedBrandReader managedBrandReader;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository contextRepository;
 
+    /** code는 처음에는 비워 보내고, 메일로 받은 뒤에 같은 내용과 함께 보냅니다. */
     public record SignUpRequest(
             @NotBlank(message = "이메일을 입력해 주세요.")
             @Email(message = "이메일 형식이 올바르지 않습니다.")
@@ -35,7 +38,24 @@ public class AuthController {
             @NotBlank(message = "비밀번호를 입력해 주세요.")
             @Size(min = 8, max = 64, message = "비밀번호는 8~64자로 입력해 주세요.") String password,
             @NotBlank(message = "이름을 입력해 주세요.")
-            @Size(max = 30, message = "이름은 30자 이하로 입력해 주세요.") String name) {
+            @Size(max = 30, message = "이름은 30자 이하로 입력해 주세요.") String name,
+            String code) {
+    }
+
+    /** codeSent가 true면 아직 가입되지 않았고, 메일로 보낸 인증번호가 필요합니다. */
+    public record SignUpResponse(boolean codeSent) {
+    }
+
+    public record PasswordResetRequest(
+            @NotBlank(message = "이메일을 입력해 주세요.")
+            @Email(message = "이메일 형식이 올바르지 않습니다.")
+            @Size(max = 190, message = "이메일이 너무 깁니다.") String email) {
+    }
+
+    public record NewPasswordRequest(
+            @NotBlank(message = "메일로 받은 링크로 들어와 주세요.") String token,
+            @NotBlank(message = "비밀번호를 입력해 주세요.")
+            @Size(min = 8, max = 64, message = "비밀번호는 8~64자로 입력해 주세요.") String password) {
     }
 
     public record LoginRequest(
@@ -49,9 +69,30 @@ public class AuthController {
     }
 
     @PostMapping("/signup")
-    @ResponseStatus(HttpStatus.CREATED)
-    public void signUp(@Valid @RequestBody SignUpRequest request) {
-        memberService.signUp(request.email(), request.password(), request.name());
+    public ResponseEntity<SignUpResponse> signUp(@Valid @RequestBody SignUpRequest request) {
+        if (!verificationService.isRequired()) {
+            memberService.signUp(request.email(), request.password(), request.name());
+        } else if (request.code() == null || request.code().isBlank()) {
+            // 인증번호를 받은 뒤에야 비밀번호를 고치게 되지 않도록 먼저 확인합니다.
+            MemberService.checkPassword(request.password());
+            verificationService.sendSignUpCode(request.email());
+            return ResponseEntity.accepted().body(new SignUpResponse(true));
+        } else {
+            verificationService.signUp(request.email(), request.password(), request.name(), request.code().strip());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(new SignUpResponse(false));
+    }
+
+    @PostMapping("/password-reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
+        passwordResetService.request(request.email());
+    }
+
+    @PostMapping("/password-reset/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody NewPasswordRequest request) {
+        passwordResetService.reset(request.token(), request.password());
     }
 
     @PostMapping("/login")

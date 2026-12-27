@@ -1,6 +1,7 @@
 package com.gyeol.shop.member;
 
 import jakarta.persistence.*;
+import java.time.Instant;
 import lombok.*;
 
 @Entity
@@ -29,6 +30,9 @@ public class Member {
     @Column(nullable = false)
     private long pointBalance;
 
+    /** 이메일이 본인 것인지 확인한 시각. null이면 알림 메일을 보내지 않습니다. */
+    private Instant emailVerifiedAt;
+
     public Member(String email, String passwordHash, String name) {
         this.email = email;
         this.passwordHash = passwordHash;
@@ -40,9 +44,25 @@ public class Member {
         pointBalance += amount;
     }
 
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
+
+    void verifyEmail() {
+        if (emailVerifiedAt == null) {
+            emailVerifiedAt = Instant.now();
+        }
+    }
+
+    void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
     static Member admin(String email, String passwordHash) {
         Member member = new Member(email, passwordHash, "관리자");
         member.role = Role.ADMIN;
+        // 서버를 운영하는 사람이 설정에 직접 넣은 이메일입니다.
+        member.verifyEmail();
         return member;
     }
 
