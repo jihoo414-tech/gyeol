@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { QueueStatus } from "@/components/queue-status";
 import { useSession } from "@/components/session";
 import type { ActionResult } from "@/components/use-action";
+import { LEFT_QUEUE, useQueue } from "@/components/use-queue";
 import { api, ApiError, errorMessage, loginHref, needsLogin } from "@/lib/client-api";
-import { koreanDateTime } from "@/lib/format";
+import { koreanDateTime, koreanTime } from "@/lib/format";
 import type { ProductOption, Release, RestockAlert } from "@/lib/types";
 
-type Props = { options: ProductOption[]; release: Release | null };
+type Props = { productId: number; options: ProductOption[]; release: Release | null };
 
 /** 화면을 열어 둔 채 발매 시각이 되면 새로고침하지 않아도 true로 바뀝니다. 실제 판매 시각은 서버가 지킵니다. */
 function useOpened(release: Release | null) {
@@ -27,12 +29,13 @@ function useOpened(release: Release | null) {
   return opensAt === null || passed;
 }
 
-export function BuyBox({ options, release }: Props) {
+export function BuyBox({ productId, options, release }: Props) {
   const router = useRouter();
   const { member, refresh } = useSession();
   const memberId = member?.id;
   const [optionId, setOptionId] = useState<number | null>(options.length === 1 ? options[0].id : null);
   const [busy, setBusy] = useState(false);
+  const queue = useQueue();
   const [result, setResult] = useState<(ActionResult & { link?: { href: string; label: string } }) | null>(null);
   const [waitingIds, setWaitingIds] = useState<ReadonlySet<number>>(new Set());
   const selected = options.find((o) => o.id === optionId);
@@ -61,6 +64,7 @@ export function BuyBox({ options, release }: Props) {
     try {
       await action();
     } catch (error) {
+      if (error === LEFT_QUEUE) return;
       if (needsLogin(error)) router.push(loginHref());
       else setResult({ ok: false, text: errorMessage(error) });
     } finally {
@@ -100,15 +104,24 @@ export function BuyBox({ options, release }: Props) {
       return;
     }
     void run(async () => {
+      const place = release && (await queue.enter(productId));
+      if (place?.status === "SOLD_OUT") {
+        router.refresh();
+        setResult({ ok: false, text: "준비한 수량이 모두 팔렸습니다." });
+        return;
+      }
       await api("/api/cart", "POST", { optionId: selected.id, quantity: 1 });
-      setResult({ ok: true, text: "장바구니에 담았습니다.", link: { href: "/cart", label: "장바구니 보기" } });
+      const text = place?.expiresAt
+        ? `장바구니에 담았습니다. ${koreanTime(place.expiresAt)}까지 주문해 주세요. 지나면 다시 줄을 서야 합니다.`
+        : "장바구니에 담았습니다.";
+      setResult({ ok: true, text, link: { href: "/cart", label: "장바구니 보기" } });
       await refresh();
     });
   }
 
   return (
     <div className="mt-8 border-t border-line pt-6">
-      <fieldset>
+      <fieldset disabled={queue.waiting !== null}>
         <legend className="mb-3 font-semibold">사이즈</legend>
         <div className="flex flex-wrap gap-2">
           {options.map((option) => (
@@ -153,9 +166,10 @@ export function BuyBox({ options, release }: Props) {
         </button>
       ) : (
         <button type="button" className="btn mt-6 w-full" onClick={add} disabled={busy || !opened}>
-          {!opened ? "발매 전" : busy ? "담는 중" : "장바구니 담기"}
+          {!opened ? "발매 전" : queue.waiting ? "순서를 기다리는 중" : busy ? "담는 중" : "장바구니 담기"}
         </button>
       )}
+      <QueueStatus waiting={queue.waiting} onLeave={queue.leave} />
       <p role="status" className={`mt-3 min-h-6 ${result?.ok ? "" : "text-alert"}`}>
         {result?.text}{" "}
         {result?.link && (

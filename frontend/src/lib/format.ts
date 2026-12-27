@@ -13,6 +13,10 @@ export const koreanDateTime = (iso: string) =>
     timeStyle: "short",
   });
 
+/** 예: 오후 3:04. 한국 시간입니다. */
+export const koreanTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", timeStyle: "short" });
+
 /** datetime-local 입력 칸에 넣을 한국 시간 */
 export const toKoreanInput = (iso: string) => new Date(Date.parse(iso) + KST_OFFSET).toISOString().slice(0, 16);
 

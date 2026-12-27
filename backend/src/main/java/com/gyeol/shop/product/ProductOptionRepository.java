@@ -1,6 +1,7 @@
 package com.gyeol.shop.product;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -19,4 +20,11 @@ public interface ProductOptionRepository extends JpaRepository<ProductOption, Lo
     Optional<Long> findIdByProductAndSize(Long productId, String size);
 
     boolean existsByIdAndProductBrandId(Long id, Long brandId);
+
+    @Query("select count(o) > 0 from ProductOption o where o.product.id = :productId and o.stock > 0")
+    boolean existsInStock(Long productId);
+
+    /** 지금 판매를 시작한 한정 발매 상품의 옵션이면 그 상품 번호를 돌려줍니다. */
+    @Query("select p.id from ProductOption o join o.product p where o.id = :optionId and p.release.opensAt <= :now")
+    Optional<Long> findOpenedLimitedProductId(Long optionId, Instant now);
 }

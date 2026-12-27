@@ -6,9 +6,11 @@ import { AddressFields, addressValues } from "@/components/address-fields";
 import { EmptyList } from "@/components/empty-list";
 import { ErrorText } from "@/components/error-text";
 import { LoadState, useMemberData } from "@/components/member-data";
+import { QueueStatus } from "@/components/queue-status";
 import { useSession } from "@/components/session";
 import { useAction } from "@/components/use-action";
-import { api } from "@/lib/client-api";
+import { LEFT_QUEUE, useQueue } from "@/components/use-queue";
+import { api, ApiError } from "@/lib/client-api";
 import { won } from "@/lib/format";
 import { couponDiscount, type Address, type CartLine, type MyCoupon, type Points } from "@/lib/types";
 import { AddressPicker } from "./address-picker";
@@ -27,6 +29,7 @@ export function CartView() {
   const [couponId, setCouponId] = useState("");
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(new Set());
   const { busy, error, run } = useAction();
+  const queue = useQueue();
 
   if (!lines) return <LoadState error={loadError} />;
   if (lines.length === 0) return <EmptyList text="아직 담은 상품이 없습니다." className="py-16" />;
@@ -69,7 +72,18 @@ export function CartView() {
     const shipping = shipTo
       ? { receiverName: shipTo.receiverName, phone: shipTo.phone, address: shipTo.address }
       : addressValues(form);
+    // 담을 때 받은 구매 시간이 남아 있으면 바로 지나가고, 지났으면 여기서 다시 줄을 섭니다.
+    const limitedIds = new Set(chosen.filter((line) => line.release?.opened).map((line) => line.productId));
     void change(async () => {
+      try {
+        for (const id of limitedIds) {
+          const { status } = await queue.enter(id);
+          if (status === "SOLD_OUT") throw new ApiError(409, "준비한 수량이 모두 팔렸습니다.");
+        }
+      } catch (error) {
+        if (error === LEFT_QUEUE) return;
+        throw error;
+      }
       if (!shipTo && form.has("saveAddress")) {
         // 저장한 배송지를 골라 두면, 주문이 실패해 다시 눌러도 같은 배송지가 두 번 저장되지 않습니다.
         const { id } = await api<{ id: number }>("/api/addresses", "POST", shipping);
@@ -191,8 +205,9 @@ export function CartView() {
         )}
         <ErrorText>{error || loadError}</ErrorText>
         <button className="btn w-full" disabled={busy || addressLoading || chosen.length === 0 || short !== undefined}>
-          모의 결제로 주문하기
+          {queue.waiting ? "순서를 기다리는 중" : "모의 결제로 주문하기"}
         </button>
+        <QueueStatus waiting={queue.waiting} onLeave={queue.leave} />
         <p className="text-sm text-muted">실제로 결제되지 않습니다.</p>
       </form>
     </div>
