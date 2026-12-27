@@ -21,6 +21,10 @@ spring:
       # 바꾸면 GlobalExceptionHandler의 안내 문구도 함께 고칩니다.
       max-file-size: 5MB
       max-request-size: 6MB
+  session:
+    jdbc:
+      # 테이블은 Flyway가 만듭니다.
+      initialize-schema: never
 server:
   servlet:
     session:

@@ -21,7 +21,7 @@ export function login(email, password) {
   return {
     'Content-Type': 'application/json',
     'X-XSRF-TOKEN': cookies['XSRF-TOKEN'][0],
-    Cookie: `JSESSIONID=${cookies.JSESSIONID[0]}; XSRF-TOKEN=${cookies['XSRF-TOKEN'][0]}`,
+    Cookie: `SESSION=${cookies.SESSION[0]}; XSRF-TOKEN=${cookies['XSRF-TOKEN'][0]}`,
   };
 }
 
