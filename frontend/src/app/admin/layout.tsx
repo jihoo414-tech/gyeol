@@ -11,6 +11,7 @@ const MENU = [
   { href: "/admin/brands", label: "브랜드" },
   { href: "/admin/orders", label: "주문" },
   { href: "/admin/returns", label: "반품·교환" },
+  { href: "/admin/refunds", label: "환불" },
   { href: "/admin/coupons", label: "쿠폰" },
   { href: "/admin/questions", label: "문의" },
   { href: "/admin/snaps", label: "스냅" },

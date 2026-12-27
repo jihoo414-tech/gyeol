@@ -38,7 +38,7 @@ public interface RecommendRepository extends Repository<Product, Long> {
     /** 최근에 산 순서. 취소했거나 모두 반품한 상품은 마음에 든 것이 아니므로 뺍니다. */
     @Query("""
             select i.productId from OrderItem i
-            where i.order.member.id = :memberId and i.order.status <> OrderStatus.CANCELED
+            where i.order.member.id = :memberId and i.order.status not in (OrderStatus.CANCELED, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_FAILED)
               and i.returnedQuantity < i.quantity
             group by i.productId order by max(i.id) desc
             """)
@@ -66,7 +66,7 @@ public interface RecommendRepository extends Repository<Product, Long> {
               and exists (select o.id from ProductOption o where o.product = p and o.stock > 0)
               and not exists (select w.id from Wish w where w.product = p and w.member.id = :memberId)
               and not exists (select i.id from OrderItem i where i.productId = p.id
-                  and i.order.member.id = :memberId and i.order.status <> OrderStatus.CANCELED)
+                  and i.order.member.id = :memberId and i.order.status not in (OrderStatus.CANCELED, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_FAILED))
             order by case when p.id in :viewedIds then 1 else 0 end,
                      case when p.subCategory = :subCategory then 0 else 1 end,
                      case when p.brand.id in :brandIds then 0 else 1 end,

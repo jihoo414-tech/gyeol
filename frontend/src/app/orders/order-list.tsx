@@ -26,7 +26,7 @@ export function OrderList() {
             <span>
               <span className="block text-sm text-muted">{koreanDateTime(order.orderedAt)}
                 {" "}
-                <span className={order.status === "CANCELED" ? "text-alert" : "text-ink"}>
+                <span className={order.status === "CANCELED" || order.status === "PAYMENT_FAILED" ? "text-alert" : "text-ink"}>
                   {ORDER_STATUS[order.status]}
                   {returnLabel(order)}
                 </span>

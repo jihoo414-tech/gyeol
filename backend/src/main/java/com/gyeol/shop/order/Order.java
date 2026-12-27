@@ -82,12 +82,13 @@ public class Order {
     @OrderBy("id")
     private List<OrderItem> items = new ArrayList<>();
 
-    public Order(Member member, String receiverName, String phone, String address) {
+    /** status는 PAID나 PAYMENT_PENDING입니다. */
+    Order(Member member, OrderStatus status, String receiverName, String phone, String address) {
         this.member = member;
         this.receiverName = receiverName;
         this.phone = phone;
         this.address = address;
-        this.status = OrderStatus.PAID;
+        this.status = status;
         this.orderedAt = Instant.now();
     }
 
@@ -240,11 +241,38 @@ public class Order {
         if (status == OrderStatus.CANCELED) {
             throw ApiException.conflict("이미 취소한 주문입니다.");
         }
+        if (status == OrderStatus.PAYMENT_PENDING) {
+            throw ApiException.conflict("결제를 확인하고 있습니다. 확인이 끝난 뒤에 취소해 주세요.");
+        }
+        if (status == OrderStatus.PAYMENT_FAILED) {
+            throw ApiException.conflict("결제되지 않은 주문입니다.");
+        }
         if (!canCancel()) {
             throw ApiException.conflict("배송을 시작한 주문은 취소할 수 없습니다.");
         }
-        status = OrderStatus.CANCELED;
-        shipments.forEach(Shipment::cancel);
+        close(OrderStatus.CANCELED);
+    }
+
+    void completePayment() {
+        requirePending();
+        status = OrderStatus.PAID;
+        shipments.forEach(s -> s.changeStatus(OrderStatus.PAID, null));
+    }
+
+    void failPayment() {
+        requirePending();
+        close(OrderStatus.PAYMENT_FAILED);
+    }
+
+    private void requirePending() {
+        if (status != OrderStatus.PAYMENT_PENDING) {
+            throw new IllegalStateException("결제를 기다리는 주문이 아닙니다: " + id + ", " + status);
+        }
+    }
+
+    private void close(OrderStatus closed) {
+        status = closed;
+        shipments.forEach(s -> s.changeStatus(closed, null));
         if (memberCoupon != null) {
             memberCoupon.restore();
         }

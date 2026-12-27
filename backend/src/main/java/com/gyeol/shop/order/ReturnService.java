@@ -73,7 +73,7 @@ public class ReturnService {
     }
 
     /**
-     * 상품을 돌려받은 뒤 환불하거나 새 사이즈를 보냅니다. 결제가 모의라서 환불도 금액만 기록합니다.
+     * 상품을 돌려받은 뒤 환불하거나 새 사이즈를 보냅니다. 카드로 결제한 주문이면 결제 모듈이 이벤트를 받아 환불합니다.
      * 교환은 팔린 수량이 그대로이므로 판매량을 바꾸지 않습니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -89,6 +89,9 @@ public class ReturnService {
             returnPoints(orderReturn);
             productRepository.changeSalesCount(item.getProductId(), -orderReturn.getQuantity());
             events.publishEvent(new OrderSalesChanged(item.getOrder().getOrderedAt()));
+            if (orderReturn.getRefundPrice() > 0) {
+                events.publishEvent(new OrderRefunded(item.getOrder().getId(), orderReturn.getRefundPrice(), "반품"));
+            }
         }
     }
 

@@ -153,3 +153,31 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning}
             exp_annotations: {summary: Redis에 연결하지 못해 한정 발매를 대기열 없이 판매하고 있습니다.}
+
+  - name: 결제 결과를 5분 넘게 모르면 울리고, 잠깐 기다린 것으로는 울리지 않는다
+    interval: 15s
+    input_series:
+      - series: gyeol_payment_oldest_confirming_seconds{instance="a"}
+        values: 0+15x8 0x4 0+15x40
+    alert_rule_test:
+      - {eval_time: 3m, alertname: 결제_확인_밀림}
+      - eval_time: 10m
+        alertname: 결제_확인_밀림
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: 결과를 모르는 결제가 6m 30s째 남아 있습니다. 토스페이먼츠 상태와 키 설정을 확인하세요.}
+
+  - name: 다시 시도하는 환불은 두고 실패한 환불만 알린다
+    interval: 15s
+    input_series:
+      - series: gyeol_payment_refunds{instance="a", status="pending"}
+        values: 3x20
+      - series: gyeol_payment_refunds{instance="a", status="failed"}
+        values: 0x8 2x12
+    alert_rule_test:
+      - {eval_time: 2m, alertname: 환불_실패}
+      - eval_time: 4m
+        alertname: 환불_실패
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: 저절로 되지 않은 환불이 2건 있습니다. 관리자 환불 화면에서 이유를 확인하세요.}

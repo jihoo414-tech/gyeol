@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AddressFields, addressValues } from "@/components/address-fields";
 import { EmptyList } from "@/components/empty-list";
 import { ErrorText } from "@/components/error-text";
@@ -13,6 +13,7 @@ import { LEFT_QUEUE, useQueue } from "@/components/use-queue";
 import { api, ApiError } from "@/lib/client-api";
 import { won } from "@/lib/format";
 import { couponDiscount, type Address, type CartLine, type MyCoupon, type Points } from "@/lib/types";
+import { isCanceled, openPaymentWindow } from "@/lib/toss";
 import { AddressPicker } from "./address-picker";
 import { CartRow } from "./cart-row";
 
@@ -28,8 +29,17 @@ export function CartView() {
   const [pointInput, setPointInput] = useState("");
   const [couponId, setCouponId] = useState("");
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(new Set());
+  // clientKey가 null이면 모의 결제로 주문하는 서버입니다.
+  const { data: config, error: configError } = useMemberData<{ clientKey: string | null }>("/api/payments/config");
   const { busy, error, run } = useAction();
   const queue = useQueue();
+
+  useEffect(() => {
+    // 결제창에서 뒤로 가기로 돌아오면 버튼이 눌린 채로 되살아나므로 새로 엽니다.
+    const reopen = (event: PageTransitionEvent) => event.persisted && window.location.reload();
+    window.addEventListener("pageshow", reopen);
+    return () => window.removeEventListener("pageshow", reopen);
+  }, []);
 
   if (!lines) return <LoadState error={loadError} />;
   if (lines.length === 0) return <EmptyList text="아직 담은 상품이 없습니다." className="py-16" />;
@@ -45,6 +55,8 @@ export function CartView() {
   const maxPoints = Math.min(balance, total - discount);
   const usedPoints = Math.min(Number(pointInput), maxPoints);
   const payment = total - discount - usedPoints;
+  // 적립금으로 모두 냈으면 결제할 것이 없습니다.
+  const clientKey = payment > 0 ? config?.clientKey : null;
   // 목록의 맨 앞이 기본 배송지입니다. 고른 배송지가 지워졌을 때도 기본 배송지로 돌아갑니다.
   const saved = addresses ?? [];
   const shipTo = addressId === "new" ? undefined : (saved.find((a) => a.id === addressId) ?? saved[0]);
@@ -90,18 +102,39 @@ export function CartView() {
         await loadAddresses();
         setAddressId(id);
       }
-      const created = await api<{ id: number }>("/api/orders", "POST", {
+      const request = {
         ...shipping,
         cartItemIds: chosen.map((line) => line.id),
         memberCouponId: applied?.id,
         usedPoints,
         expectedPrice: payment,
-      });
+      };
+      if (clientKey) {
+        await pay(clientKey, request);
+        return;
+      }
+      const created = await api<{ id: number }>("/api/orders", "POST", request);
       // 장바구니로 돌아와도 이 화면이 그대로 남아 있으므로, 다음 주문에 이번 쿠폰과 적립금을 쓰지 않게 비웁니다.
       setCouponId("");
       setPointInput("");
       router.push(`/orders/${created.id}`);
     });
+  }
+
+  async function pay(key: string, request: object) {
+    const { orderUid } = await api<{ orderUid: string }>("/api/payments", "POST", request);
+    const orderName = chosen[0].name + (chosen.length > 1 ? ` 외 ${chosen.length - 1}종` : "");
+    try {
+      await openPaymentWindow(key, { orderUid, orderName, amount: payment });
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      throw new ApiError(
+        400,
+        isCanceled(code)
+          ? "결제를 취소했습니다. 상품은 장바구니에 그대로 있습니다."
+          : "결제창을 열지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      );
+    }
   }
 
   return (
@@ -203,12 +236,12 @@ export function CartView() {
             배송이 끝나면 {won(Math.floor((payment * points.rewardPercent) / 100))}이 적립됩니다.
           </p>
         )}
-        <ErrorText>{error || loadError}</ErrorText>
-        <button className="btn w-full" disabled={busy || addressLoading || chosen.length === 0 || short !== undefined}>
-          {queue.waiting ? "순서를 기다리는 중" : "모의 결제로 주문하기"}
+        <ErrorText>{error || loadError || configError}</ErrorText>
+        <button className="btn w-full" disabled={busy || !config || addressLoading || chosen.length === 0 || short !== undefined}>
+          {queue.waiting ? "순서를 기다리는 중" : clientKey ? `${won(payment)} 결제하기` : config?.clientKey ? "주문하기" : "모의 결제로 주문하기"}
         </button>
         <QueueStatus waiting={queue.waiting} onLeave={queue.leave} />
-        <p className="text-sm text-muted">실제로 결제되지 않습니다.</p>
+        <p className="text-sm text-muted">{clientKey ? "토스페이먼츠 테스트 결제입니다. 카드에서 돈이 빠져나가지 않습니다." : "실제로 결제되지 않습니다."}</p>
       </form>
     </div>
   );

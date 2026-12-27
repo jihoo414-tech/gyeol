@@ -47,6 +47,7 @@ public interface SalesRepository extends Repository<Order, Long> {
                 count(o), sum(o.totalPrice), sum(o.discountPrice), sum(o.usedPoints))
             from Order o
             where o.orderedAt >= :from and o.orderedAt < :until
+              and o.status not in (OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_FAILED)
             group by day, canceled
             """)
     List<DailyAmount> sumDaily(Instant base, Instant from, Instant until);
@@ -57,7 +58,7 @@ public interface SalesRepository extends Repository<Order, Long> {
             from OrderReturn r
             where r.orderItem.order.orderedAt >= :from and r.orderItem.order.orderedAt < :until
               and r.status = com.gyeol.shop.order.ReturnStatus.COMPLETED
-              and r.orderItem.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED
+              and r.orderItem.order.status not in (OrderStatus.CANCELED, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_FAILED)
             group by day
             """)
     List<DailyRefund> sumDailyRefunds(Instant base, Instant from, Instant until);
@@ -70,7 +71,7 @@ public interface SalesRepository extends Repository<Order, Long> {
                 sum(case when i.shipment.status = com.gyeol.shop.order.OrderStatus.DELIVERED then i.quantity else 0 end))
             from OrderItem i
             where i.order.orderedAt >= :from and i.order.orderedAt < :until
-              and i.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED
+              and i.order.status not in (OrderStatus.CANCELED, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_FAILED)
               and (:brandId is null or i.shipment.brand.id = :brandId)
             group by i.productId
             """)
@@ -87,6 +88,7 @@ public interface SalesRepository extends Repository<Order, Long> {
                 count(distinct i.shipment.id), sum(cast(i.unitPrice as long) * i.quantity), 0L, 0L)
             from OrderItem i
             where i.shipment.brand.id = :brandId and i.order.orderedAt >= :from and i.order.orderedAt < :until
+              and i.order.status not in (OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_FAILED)
             group by day, canceled
             """)
     List<DailyAmount> sumDailyByBrand(Instant base, Instant from, Instant until, Long brandId);
@@ -98,7 +100,7 @@ public interface SalesRepository extends Repository<Order, Long> {
                 sum(cast(i.unitPrice as long) * i.returnedQuantity))
             from OrderItem i
             where i.shipment.brand.id = :brandId and i.order.orderedAt >= :from and i.order.orderedAt < :until
-              and i.order.status <> com.gyeol.shop.order.OrderStatus.CANCELED
+              and i.order.status not in (OrderStatus.CANCELED, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_FAILED)
             group by day
             """)
     List<DailyRefund> sumDailyRefundsByBrand(Instant base, Instant from, Instant until, Long brandId);
