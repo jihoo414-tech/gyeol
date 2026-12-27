@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ErrorText } from "@/components/error-text";
 import { FilterButtons } from "@/components/filter-buttons";
 import { LoadState, useMemberData } from "@/components/member-data";
+import { useManageArea } from "@/components/manage-area";
 import { Pager } from "@/components/pager";
 import { QuestionContent } from "@/components/question-content";
 import { QuestionProduct } from "@/components/question-product";
@@ -19,10 +20,11 @@ const FILTERS = [
 ];
 
 export function QuestionAdmin() {
+  const area = useManageArea();
   const [answered, setAnswered] = useState("false");
   const [page, setPage] = useState(0);
   const params = new URLSearchParams({ page: String(page), ...(answered && { answered }) });
-  const { data, error, load } = useMemberData<Page<ProductQuestion>>(`/api/admin/questions?${params}`);
+  const { data, error, load } = useMemberData<Page<ProductQuestion>>(`/api${area}/questions?${params}`);
   const { busy, result, run } = useAction();
   /** 답변을 고치는 중인 문의 id */
   const [editing, setEditing] = useState<number | null>(null);
@@ -30,7 +32,7 @@ export function QuestionAdmin() {
   function save(id: number, answer: FormDataEntryValue | null) {
     void run(async () => {
       try {
-        await api(`/api/admin/questions/${id}/answer`, "PUT", { answer });
+        await api(`/api${area}/questions/${id}/answer`, "PUT", { answer });
         setEditing(null);
       } finally {
         // 마지막 페이지의 하나 남은 문의에 답하면 그 페이지가 없어지므로 앞 페이지로 갑니다.

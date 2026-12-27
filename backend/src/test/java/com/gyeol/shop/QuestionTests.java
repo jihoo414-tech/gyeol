@@ -158,7 +158,7 @@ class QuestionTests {
         int page = 0;
         int totalPages;
         do {
-            var result = questionService.listAll(admin, answered, page++);
+            var result = questionService.listAll(admin, null, answered, page++);
             result.items().stream().filter(q -> q.productId().equals(productId))
                     .forEach(q -> ids.add(q.question().id()));
             totalPages = result.totalPages();

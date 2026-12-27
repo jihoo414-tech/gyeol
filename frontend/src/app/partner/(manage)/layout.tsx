@@ -6,6 +6,7 @@ const MENU = [
   { href: "/partner/products", label: "상품" },
   { href: "/partner/orders", label: "주문" },
   { href: "/partner/returns", label: "반품·교환" },
+  { href: "/partner/questions", label: "문의" },
 ] as const;
 
 export default function PartnerManageLayout({ children }: LayoutProps<"/partner">) {

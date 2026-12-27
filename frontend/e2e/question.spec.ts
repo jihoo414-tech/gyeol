@@ -67,3 +67,41 @@ test("공개 문의는 누구나 보고 쓴 사람이 지운다", async ({ page,
   await row.getByRole("button", { name: "삭제" }).click();
   await expect(row).toHaveCount(0);
 });
+
+test("브랜드 담당자가 자기 상품의 비밀글에 답한다", async ({ page, browser }) => {
+  const brand = "오후네시";
+  const content = `볼이 좁은 편인가요? ${randomUUID().slice(0, 8)}`;
+  const admin = await browser.newPage();
+  await signInAsAdmin(admin, "/admin/brands");
+  await admin.getByLabel("브랜드 찾기").fill(brand);
+  await admin.getByRole("button", { name: "찾기" }).click();
+  await admin.getByRole("button", { name: `${brand} 초대 링크 만들기` }).click();
+  const link = await admin.getByRole("textbox", { name: "초대 링크" }).inputValue();
+  await admin.close();
+
+  await signUp(page);
+  await openProduct(page, PRODUCT);
+  const questions = page.getByRole("region", { name: /^상품 문의/ });
+  await questions.getByRole("button", { name: "문의하기" }).click();
+  await questions.getByLabel("문의 내용").fill(content);
+  await questions.getByLabel(/비밀글로 쓰기/).check();
+  await questions.getByRole("button", { name: "등록하기" }).click();
+  const asked = questions.getByRole("listitem").filter({ hasText: content });
+  await expect(asked).toBeVisible();
+
+  const partner = await browser.newPage();
+  await signUp(partner);
+  await partner.goto(link);
+  await partner.getByRole("button", { name: "담당자 되기" }).click();
+  const menu = partner.getByRole("navigation", { name: "브랜드 관리 메뉴" });
+  await menu.getByRole("link", { name: "문의" }).click();
+  await partner.getByRole("button", { name: "전체" }).click();
+  const row = partner.getByRole("main").getByRole("listitem").filter({ hasText: content });
+  await row.getByLabel("답변").fill("보통 볼입니다.");
+  await row.getByRole("button", { name: "답변 등록하기" }).click();
+  await expect(row).toContainText("답변 완료");
+  await partner.close();
+
+  await page.reload();
+  await expect(asked).toContainText("보통 볼입니다.");
+});

@@ -17,15 +17,18 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     @EntityGraph(attributePaths = {"member", "product.brand"})
     Page<Question> findByMemberId(Long memberId, Pageable pageable);
 
-    /** 관리자용. answered가 null이면 모두 찾습니다. */
+    /** answered가 null이면 답변 여부를, brandId가 null이면 브랜드를 가리지 않습니다. */
     @EntityGraph(attributePaths = {"member", "product.brand"})
     @Query("""
             select q from Question q
-            where :answered is null or (:answered = true and q.answeredAt is not null)
-               or (:answered = false and q.answeredAt is null)""")
-    Page<Question> findAllByAnswered(Boolean answered, Pageable pageable);
+            where (:answered is null or (:answered = true and q.answeredAt is not null)
+               or (:answered = false and q.answeredAt is null))
+              and (:brandId is null or q.product.brand.id = :brandId)""")
+    Page<Question> findAllByAnswered(Boolean answered, Long brandId, Pageable pageable);
 
-    /** 고객의 삭제와 관리자의 답변이 겹쳐도 하나씩 처리되도록 행을 잠급니다. */
+    boolean existsByIdAndProductBrandId(Long id, Long brandId);
+
+    /** 고객의 삭제와 답변이 겹쳐도 하나씩 처리되도록 행을 잠급니다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select q from Question q where q.id = :id")
     Optional<Question> findForUpdate(Long id);
