@@ -34,7 +34,8 @@ public class FilterOptionService {
                                 Integer minPrice, Integer maxPrice) {
     }
 
-    private record Scope(Category category, SubCategory subCategory, String pattern, Long brandId) {
+    private record Scope(Category category, SubCategory subCategory, String pattern, Long brandId,
+                         boolean timeSale) {
     }
 
     public FilterOptionService(ProductRepository productRepository) {
@@ -42,19 +43,21 @@ public class FilterOptionService {
     }
 
     /** pattern은 ProductController.toPattern으로 만든 검색 조건입니다. */
-    FilterOptions get(Category category, SubCategory subCategory, String pattern, Long brandId) {
-        return cache.get(new Scope(category, subCategory, pattern, brandId));
+    FilterOptions get(Category category, SubCategory subCategory, String pattern, Long brandId, boolean timeSale) {
+        return cache.get(new Scope(category, subCategory, pattern, brandId, timeSale));
     }
 
     private FilterOptions load(Scope s) {
-        var subCategories = productRepository.findSubCategories(s.category(), s.pattern(), s.brandId()).stream()
-                .sorted().toList();
-        var brands = productRepository.findBrands(s.category(), s.subCategory(), s.pattern()).stream()
-                .filter(b -> s.brandId() == null || b.getId().equals(s.brandId()))
+        Instant now = Instant.now();
+        var subCategories = productRepository.findSubCategories(s.category(), s.pattern(), s.brandId(), s.timeSale(), now)
+                .stream().sorted().toList();
+        var brands = productRepository.findBrands(s.category(), s.subCategory(), s.pattern(), s.timeSale(), now)
+                .stream().filter(b -> s.brandId() == null || b.getId().equals(s.brandId()))
                 .map(b -> new BrandOption(b.getId(), b.getName())).toList();
-        var sizes = productRepository.findSizesInStock(s.category(), s.subCategory(), s.pattern(), s.brandId()).stream()
-                .sorted(SizeOrder.INSTANCE).toList();
-        var price = productRepository.findPriceRange(s.category(), s.subCategory(), s.pattern(), s.brandId(), Instant.now());
+        var sizes = productRepository.findSizesInStock(s.category(), s.subCategory(), s.pattern(), s.brandId(),
+                s.timeSale(), now).stream().sorted(SizeOrder.INSTANCE).toList();
+        var price = productRepository.findPriceRange(s.category(), s.subCategory(), s.pattern(), s.brandId(),
+                s.timeSale(), now);
         return new FilterOptions(subCategories, brands, sizes, price.getMin(), price.getMax());
     }
 }

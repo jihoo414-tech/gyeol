@@ -15,9 +15,12 @@ public record TimeSale(@Column(name = "time_sale_rate") Integer discountRate,
                        @Column(name = "time_sale_starts_at") Instant startsAt,
                        @Column(name = "time_sale_ends_at") Instant endsAt) {
 
+    /** JPQL에서 :now에 세일 중인지. 상품의 별칭은 p여야 합니다. 자바에서는 Product.isTimeSaleAt을 씁니다. */
+    static final String ACTIVE_AT_NOW = " (p.timeSale.startsAt <= :now and p.timeSale.endsAt > :now) ";
+
     /** JPQL에서 :now의 판매가. 상품의 별칭은 p여야 합니다. 자바에서는 Product.priceAt을 씁니다. */
-    public static final String PRICE_AT_NOW = " (case when p.timeSale.startsAt <= :now and p.timeSale.endsAt > :now"
-            + " then p.timeSale.price else p.salePrice end) ";
+    public static final String PRICE_AT_NOW = " (case when" + ACTIVE_AT_NOW
+            + "then p.timeSale.price else p.salePrice end) ";
 
     /** 세일이 끝난 뒤에도, 끝나기 전에 결제창을 연 손님이 그 가격으로 결제를 마칠 수 있는 시간 */
     private static final Duration PAYMENT_GRACE = Duration.ofMinutes(10);

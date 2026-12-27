@@ -50,6 +50,11 @@ export const SORTS = [
   { value: "PRICE_DESC", label: "높은 가격순" },
 ] as const;
 
+/** 세일 화면에서 고르는 순서. 마감 임박순은 타임세일 상품에만 쓸 수 있습니다. */
+export const SALE_SORTS = [{ value: "ENDING_SOON", label: "마감 임박순" }, ...SORTS] as const;
+
+export type ProductSort = (typeof SALE_SORTS)[number]["value"];
+
 /** 한정 발매 정보. opened는 서버가 응답할 때 판매를 시작했는지입니다. */
 export type Release = { opensAt: string; limitPerMember: number; opened: boolean };
 

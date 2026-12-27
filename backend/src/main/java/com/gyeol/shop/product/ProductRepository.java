@@ -18,20 +18,21 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     /**
      * 상점에 보이는 상품을 분류와 검색어로 고르는 조건. 목록과 필터 항목이 같은 조건을 씁니다.
+     * timeSale이 true면 now에 타임세일 중인 상품만 고릅니다.
      * 브랜드 이름은 상품마다 연결해서 비교하지 않고, 맞는 브랜드를 한 번만 찾아 둡니다.
      */
     String IN_CATEGORY = """
             p.onSale and (:category is null or p.category = :category)
               and (lower(p.name) like :pattern escape '!' or p.brand.id in (
                   select m.id from Brand m where lower(m.name) like :pattern escape '!'))
-            """;
+              and (:timeSale = false or""" + TimeSale.ACTIVE_AT_NOW + ") ";
 
     String IN_SHOP = IN_CATEGORY + " and (:subCategory is null or p.subCategory = :subCategory) ";
 
     /** 분류 안에 상품이 있는 하위 분류. 순서는 정하지 않습니다. */
     @Query("select distinct p.subCategory from Product p where " + IN_CATEGORY
             + " and (:brandId is null or p.brand.id = :brandId)")
-    List<SubCategory> findSubCategories(Category category, String pattern, Long brandId);
+    List<SubCategory> findSubCategories(Category category, String pattern, Long brandId, boolean timeSale, Instant now);
 
     /**
      * brandIds와 sizes가 비어 있으면 그 조건은 보지 않습니다. 사이즈는 재고가 있는 것만 찾습니다.
@@ -46,19 +47,21 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             """)
     Page<Product> search(Category category, SubCategory subCategory, String pattern,
                          Collection<Long> brandIds, Collection<String> sizes, int minPrice, int maxPrice,
-                         Instant now, Pageable pageable);
+                         boolean timeSale, Instant now, Pageable pageable);
 
     @Query("select distinct b from Product p join p.brand b where " + IN_SHOP + " order by b.name")
-    List<Brand> findBrands(Category category, SubCategory subCategory, String pattern);
+    List<Brand> findBrands(Category category, SubCategory subCategory, String pattern, boolean timeSale, Instant now);
 
     @Query("select distinct o.size from ProductOption o join o.product p where o.stock > 0 and " + IN_SHOP
             + " and (:brandId is null or p.brand.id = :brandId)")
-    List<String> findSizesInStock(Category category, SubCategory subCategory, String pattern, Long brandId);
+    List<String> findSizesInStock(Category category, SubCategory subCategory, String pattern, Long brandId,
+                                  boolean timeSale, Instant now);
 
     @Query("select min(" + TimeSale.PRICE_AT_NOW + ") as min, max(" + TimeSale.PRICE_AT_NOW + ") as max"
             + " from Product p where " + IN_SHOP
             + " and (:brandId is null or p.brand.id = :brandId)")
-    PriceRange findPriceRange(Category category, SubCategory subCategory, String pattern, Long brandId, Instant now);
+    PriceRange findPriceRange(Category category, SubCategory subCategory, String pattern, Long brandId,
+                              boolean timeSale, Instant now);
 
     /** 판매 중인 상품의 발매 시각만 읽습니다. 발매 시각이 null이어도 상품이 없는 것과 구분되도록 번호도 함께 읽습니다. */
     @Query("select p.id as id, p.release.opensAt as opensAt from Product p where p.id = :id and p.onSale")

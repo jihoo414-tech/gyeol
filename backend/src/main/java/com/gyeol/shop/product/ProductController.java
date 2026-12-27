@@ -53,6 +53,7 @@ public class ProductController {
                                              @RequestParam(defaultValue = "") List<Long> brandId,
                                              @RequestParam(defaultValue = "0") int minPrice,
                                              @RequestParam(defaultValue = "" + Integer.MAX_VALUE) int maxPrice,
+                                             @RequestParam(defaultValue = "false") boolean timeSale,
                                              @RequestParam(defaultValue = "POPULAR") ProductSort sort,
                                              @RequestParam(defaultValue = "0") int page,
                                              @RequestParam(defaultValue = "20") int size,
@@ -63,21 +64,27 @@ public class ProductController {
         if (minPrice < 0 || minPrice > maxPrice) {
             throw ApiException.badRequest("가격 범위가 올바르지 않습니다.");
         }
+        // 전체 상품을 이 순서로 보여 주면 아직 시작하지 않은 세일이 드러납니다.
+        if (sort == ProductSort.ENDING_SOON && !timeSale) {
+            throw ApiException.badRequest("마감 임박순은 타임세일 상품에서만 쓸 수 있습니다.");
+        }
         // List<String>으로 받으면 Spring이 "S,M" 같은 사이즈 하나를 쉼표에서 나누므로 원래 값을 그대로 읽습니다.
         var sizes = params.getOrDefault("sizes", List.of()).stream().filter(s -> !s.isBlank()).toList();
         var pageable = PageRequest.of(page, size, sort.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
         return PageResponse.from(productRepository
-                .search(category, subCategory, toPattern(q), brandId, sizes, minPrice, maxPrice, Instant.now(), pageable)
+                .search(category, subCategory, toPattern(q), brandId, sizes, minPrice, maxPrice, timeSale,
+                        Instant.now(), pageable)
                 .map(ProductSummary::from));
     }
 
-    /** 이미 고른 필터와 상관없이 분류, 하위 분류, 검색어, 브랜드 화면 안에서 고를 수 있는 항목을 모두 돌려줍니다. */
+    /** 이미 고른 필터와 상관없이 분류, 하위 분류, 검색어, 브랜드 화면, 세일 화면 안에서 고를 수 있는 항목을 모두 돌려줍니다. */
     @GetMapping("/filters")
     public FilterOptions filters(@RequestParam(required = false) Category category,
                                  @RequestParam(required = false) SubCategory subCategory,
                                  @RequestParam(defaultValue = "") String q,
-                                 @RequestParam(required = false) Long brandId) {
-        return filterOptionService.get(category, subCategory, toPattern(q), brandId);
+                                 @RequestParam(required = false) Long brandId,
+                                 @RequestParam(defaultValue = "false") boolean timeSale) {
+        return filterOptionService.get(category, subCategory, toPattern(q), brandId, timeSale);
     }
 
     @GetMapping("/{id}")

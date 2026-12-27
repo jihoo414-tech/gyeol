@@ -1,4 +1,4 @@
-import { CATEGORIES, SORTS, SUB_CATEGORIES } from "./types";
+import { CATEGORIES, SORTS, SUB_CATEGORIES, type ProductSort } from "./types";
 
 type RawParams = Record<string, string | string[] | undefined>;
 
@@ -14,8 +14,8 @@ function price(value: string | string[] | undefined) {
   return /^\d{1,9}$/.test(text) ? Math.min(Number(text), MAX_PRICE) : undefined;
 }
 
-/** 주소의 검색 조건을 읽습니다. 잘못된 값은 없는 것으로 봅니다. */
-export function readCatalog(raw: RawParams) {
+/** 주소의 검색 조건을 읽습니다. 잘못된 값은 없는 것으로 보고, 순서는 sorts의 첫 번째로 정합니다. */
+export function readCatalog(raw: RawParams, sorts: readonly { value: ProductSort }[] = SORTS) {
   let minPrice = price(raw.minPrice);
   let maxPrice = price(raw.maxPrice);
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
@@ -26,7 +26,7 @@ export function readCatalog(raw: RawParams) {
     category,
     subCategory: SUB_CATEGORIES.find((s) => s.value === raw.subCategory && s.category === category)?.value,
     q: typeof raw.q === "string" ? raw.q.trim().slice(0, 50) : "",
-    sort: (SORTS.find((s) => s.value === raw.sort) ?? SORTS[0]).value,
+    sort: (sorts.find((s) => s.value === raw.sort) ?? sorts[0]).value,
     page: /^\d{1,6}$/.test(String(raw.page)) ? Number(raw.page) : 0,
     brands: choices(raw.brand, (v) => /^\d{1,18}$/.test(v)),
     sizes: choices(raw.size, (v) => v.length > 0 && v.length <= 20),
