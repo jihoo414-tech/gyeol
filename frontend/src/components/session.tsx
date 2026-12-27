@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "@/lib/client-api";
-import type { CartLine, Member, Product } from "@/lib/types";
+import type { Member } from "@/lib/types";
 
 type Session = {
   /** undefined는 아직 확인 중, null은 비로그인 */
@@ -47,7 +47,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const current = (await api<Member | undefined>("/api/auth/me")) ?? null;
       const [cart, wishes] = current
-        ? await Promise.allSettled([api<CartLine[]>("/api/cart"), api<Product[]>("/api/wishes")])
+        ? await Promise.allSettled([api<{ count: number }>("/api/cart/count"), api<number[]>("/api/wishes/ids")])
         : [];
       if (request !== lastRequest.current) return;
       const changed = lastMemberId.current !== current?.id;
@@ -55,9 +55,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       lastMemberId.current = current?.id;
       setMember(current);
       // 장바구니나 찜을 못 받아도 로그인은 그대로입니다. 같은 회원이면 이전 숫자를 남겨 둡니다.
-      if (cart?.status === "fulfilled") setCartCount(cart.value.length);
+      if (cart?.status === "fulfilled") setCartCount(cart.value.count);
       else if (changed) setCartCount(0);
-      if (wishes?.status === "fulfilled") setWishedIds(new Set(wishes.value.map((product) => product.id)));
+      if (wishes?.status === "fulfilled") setWishedIds(new Set(wishes.value));
       else if (changed) setWishedIds(NONE);
       if (!current) setUnreadAlerts(0);
     } catch {

@@ -26,6 +26,12 @@ public class WishService {
                 .map(wish -> ProductSummary.from(wish.getProduct())).toList();
     }
 
+    /** 목록과 같은 상품의 번호만 돌려줍니다. 순서는 정하지 않습니다. */
+    @Transactional(readOnly = true)
+    public List<Long> productIds(Long memberId) {
+        return wishRepository.findOnSaleProductIds(memberId);
+    }
+
     /** 이미 찜한 상품이면 그대로 둡니다. 저장이 실패해도 계속할 수 있게 트랜잭션으로 묶지 않습니다. */
     public void add(Long memberId, Long productId) {
         Product product = productRepository.findById(productId).filter(Product::isOnSale)

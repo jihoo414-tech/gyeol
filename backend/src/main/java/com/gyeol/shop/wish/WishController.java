@@ -20,6 +20,12 @@ public class WishController {
         return wishService.list(member.getId());
     }
 
+    /** 머리말의 숫자와 하트 표시처럼 상품 번호만 필요할 때 씁니다. */
+    @GetMapping("/ids")
+    public List<Long> productIds(@AuthenticationPrincipal LoginMember member) {
+        return wishService.productIds(member.getId());
+    }
+
     @PutMapping("/{productId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void add(@AuthenticationPrincipal LoginMember member, @PathVariable Long productId) {

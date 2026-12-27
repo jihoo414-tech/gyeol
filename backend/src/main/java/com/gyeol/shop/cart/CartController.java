@@ -29,9 +29,18 @@ public class CartController {
             @Max(value = CartService.MAX_QUANTITY, message = "수량은 99개까지 가능합니다.") int quantity) {
     }
 
+    public record CartCount(long count) {
+    }
+
     @GetMapping
     public List<CartService.CartLine> list(@AuthenticationPrincipal LoginMember member) {
         return cartService.list(member.getId());
+    }
+
+    /** 머리말의 숫자처럼 개수만 필요할 때 씁니다. */
+    @GetMapping("/count")
+    public CartCount count(@AuthenticationPrincipal LoginMember member) {
+        return new CartCount(cartService.count(member.getId()));
     }
 
     @PostMapping

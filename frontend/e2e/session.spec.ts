@@ -7,8 +7,8 @@ const logout = (page: Page) => page.getByRole("button", { name: "로그아웃" }
 
 test("찜 조회가 실패해도 로그인한 상태로 보인다", async ({ page }) => {
   await signUp(page);
-  await page.route("**/api/wishes", (route) => route.fulfill({ status: 500 }));
-  const failed = page.waitForResponse("**/api/wishes");
+  await page.route("**/api/wishes/ids", (route) => route.fulfill({ status: 500 }));
+  const failed = page.waitForResponse("**/api/wishes/ids");
   await page.reload();
   await failed;
   await expect(logout(page)).toBeVisible();
@@ -17,13 +17,12 @@ test("찜 조회가 실패해도 로그인한 상태로 보인다", async ({ pag
 test("로그아웃한 뒤 앞선 응답이 늦게 와도 로그인한 것처럼 보이지 않는다", async ({ page }) => {
   await signUp(page);
   await openProduct(page, "데일리 캔버스 토트");
-  // 장바구니에 담은 뒤의 장바구니 조회를 로그아웃이 끝날 때까지 붙잡아 둡니다.
+  // 장바구니에 담은 뒤의 개수 조회를 로그아웃이 끝날 때까지 붙잡아 둡니다.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   let reached = () => {};
   const waiting = new Promise<void>((resolve) => (reached = resolve));
-  await page.route("**/api/cart", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
+  await page.route("**/api/cart/count", async (route) => {
     const response = await route.fetch();
     reached();
     await held;
@@ -35,7 +34,7 @@ test("로그아웃한 뒤 앞선 응답이 늦게 와도 로그인한 것처럼 
   const login = page.getByRole("banner").getByRole("link", { name: "로그인" });
   await expect(login).toBeVisible();
 
-  const late = page.waitForResponse("**/api/cart");
+  const late = page.waitForResponse("**/api/cart/count");
   release();
   await (await late).finished();
   // 늦은 응답이 화면에 반영될 시간을 준 다음에 봅니다.
