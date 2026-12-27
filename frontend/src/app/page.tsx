@@ -10,6 +10,34 @@ async function Shelf({ sort, size }: { sort: string; size: string }) {
   return <ProductGrid products={(await getProducts({ sort, size })).items} />;
 }
 
+/** 홈에서 "곧 끝나는" 세일로 보는 남은 시간 */
+const ENDING_SOON_MS = 3 * 24 * 60 * 60 * 1000;
+
+async function getEndingSale() {
+  const { items } = await getProducts({ timeSale: "true", sort: "ENDING_SOON", size: "4" });
+  const deadline = Date.now() + ENDING_SOON_MS;
+  return items.filter((product) => product.timeSale && Date.parse(product.timeSale.endsAt) <= deadline);
+}
+
+/** 곧 끝나는 타임세일이 없으면 자리를 차지하지 않습니다. */
+async function EndingSaleShelf() {
+  const products = await getEndingSale();
+  if (products.length === 0) return null;
+  return (
+    <section aria-labelledby="ending-sale-title" className="pt-16">
+      <div className="mb-6 flex items-baseline justify-between">
+        <h2 id="ending-sale-title" className="font-display text-2xl font-bold">
+          곧 끝나는 세일
+        </h2>
+        <Link href="/sale" className="text-sm underline underline-offset-4 hover:text-cobalt">
+          세일 모두 보기
+        </Link>
+      </div>
+      <ProductGrid products={products} />
+    </section>
+  );
+}
+
 export default function Home() {
   return (
     <>
@@ -36,6 +64,9 @@ export default function Home() {
         </div>
       </section>
       <div className="mx-auto max-w-6xl px-4">
+        <Suspense fallback={null}>
+          <EndingSaleShelf />
+        </Suspense>
         <RecommendedShelf />
         <section className="pt-16">
           <div className="mb-6 flex items-baseline justify-between">
