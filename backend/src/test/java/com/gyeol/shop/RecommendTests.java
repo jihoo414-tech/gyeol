@@ -73,7 +73,7 @@ class RecommendTests {
 
         // 분류가 다른 상품은 다른 테스트가 만든 가방 수에 따라 여덟 개 밖으로 밀릴 수 있어 넉넉히 찾아 확인합니다.
         assertThat(recommendRepository.findSimilar(viewed.getId(), Category.BAG, SubCategory.BACKPACK,
-                brand.getId(), PRICE, Limit.of(1000)))
+                brand.getId(), PRICE, Instant.now(), Limit.of(1000)))
                 .extracting(Product::getId)
                 .containsSubsequence(sameBrand.getId(), nearPrice.getId(), farPrice.getId(),
                         otherSub.getId(), otherCategory.getId());

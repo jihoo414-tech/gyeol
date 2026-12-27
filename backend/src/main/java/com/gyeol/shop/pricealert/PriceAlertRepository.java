@@ -1,5 +1,6 @@
 package com.gyeol.shop.pricealert;
 
+import com.gyeol.shop.product.TimeSale;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -25,27 +26,33 @@ public interface PriceAlertRepository extends JpaRepository<PriceAlert, Long> {
             where a.member.id = :memberId and a.reachedAt is not null and not a.read and a.option.product.onSale""")
     long countUnread(Long memberId);
 
-    record Candidate(Long memberId, int targetPrice, int salePrice) {
+    record Candidate(Long memberId, int targetPrice, int productPrice) {
     }
 
     /** 기다리는 신청 가운데 지금 살 수 있는 상품의 것. 많을 수 있어 거르는 데 필요한 값만 읽습니다. */
     @Query("""
-            select new com.gyeol.shop.pricealert.PriceAlertRepository$Candidate(a.member.id, a.targetPrice, p.salePrice)
+            select new com.gyeol.shop.pricealert.PriceAlertRepository$Candidate(a.member.id, a.targetPrice,"""
+            + TimeSale.PRICE_AT_NOW + """
+            )
             from PriceAlert a join a.option o join o.product p
             where a.reachedAt is null and o.stock > 0 and p.onSale
               and (p.release.opensAt is null or p.release.opensAt <= :now)""")
     List<Candidate> findCandidates(Instant now);
 
-    /** emailVerified가 false면 남의 주소일 수 있어 메일은 보내지 않고 사이트 안에서만 알립니다. */
+    /**
+     * emailVerified가 false면 남의 주소일 수 있어 메일은 보내지 않고 사이트 안에서만 알립니다.
+     * timeSaleEndsAt은 타임세일 중이 아니면 null입니다.
+     */
     record Waiting(Long id, Long memberId, String email, boolean emailVerified, int targetPrice, String size, Long productId,
-                   String productName, String brand, int salePrice) {
+                   String productName, String brand, int productPrice, Instant timeSaleEndsAt) {
     }
 
     @Query("""
             select new com.gyeol.shop.pricealert.PriceAlertRepository$Waiting(
                 a.id, a.member.id, a.member.email,
                 case when a.member.emailVerifiedAt is null then false else true end,
-                a.targetPrice, o.size, p.id, p.name, p.brand.name, p.salePrice)
+                a.targetPrice, o.size, p.id, p.name, p.brand.name,""" + TimeSale.PRICE_AT_NOW + """
+                , case when p.timeSale.startsAt <= :now and p.timeSale.endsAt > :now then p.timeSale.endsAt else null end)
             from PriceAlert a join a.option o join o.product p
             where a.member.id in :memberIds and a.reachedAt is null and o.stock > 0 and p.onSale
               and (p.release.opensAt is null or p.release.opensAt <= :now)

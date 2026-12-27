@@ -3,6 +3,8 @@ package com.gyeol.shop.recommend;
 import com.gyeol.shop.product.Category;
 import com.gyeol.shop.product.Product;
 import com.gyeol.shop.product.SubCategory;
+import com.gyeol.shop.product.TimeSale;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Limit;
@@ -23,10 +25,11 @@ public interface RecommendRepository extends Repository<Product, Long> {
               and exists (select o.id from ProductOption o where o.product = p and o.stock > 0)
             order by case when p.subCategory = :subCategory then 0 when p.category = :category then 1 else 2 end,
                      case when p.brand.id = :brandId then 0 else 1 end,
-                     abs(p.salePrice - :price), p.salesCount desc, p.id desc
+                     abs(""" + TimeSale.PRICE_AT_NOW + """
+                     - :price), p.salesCount desc, p.id desc
             """)
     List<Product> findSimilar(Long productId, Category category, SubCategory subCategory, Long brandId,
-                              int price, Limit limit);
+                              int price, Instant now, Limit limit);
 
     @EntityGraph(attributePaths = "brand")
     List<Product> findByIdInAndOnSaleTrue(Collection<Long> ids);
@@ -46,12 +49,13 @@ public interface RecommendRepository extends Repository<Product, Long> {
 
     /** 관심을 보인 상품의 특징. 지금은 팔지 않는 상품도 취향을 알려 주므로 넣습니다. */
     @Query("""
-            select new com.gyeol.shop.recommend.RecommendRepository$Taste(p.id, p.subCategory, p.brand.id, p.salePrice)
+            select new com.gyeol.shop.recommend.RecommendRepository$Taste(p.id, p.subCategory, p.brand.id,""" + TimeSale.PRICE_AT_NOW + """
+            )
             from Product p where p.id in :productIds
             """)
-    List<Taste> findTastes(Collection<Long> productIds);
+    List<Taste> findTastes(Collection<Long> productIds, Instant now);
 
-    record Taste(Long productId, SubCategory subCategory, Long brandId, int salePrice) {
+    record Taste(Long productId, SubCategory subCategory, Long brandId, int price) {
     }
 
     /**
@@ -70,8 +74,9 @@ public interface RecommendRepository extends Repository<Product, Long> {
             order by case when p.id in :viewedIds then 1 else 0 end,
                      case when p.subCategory = :subCategory then 0 else 1 end,
                      case when p.brand.id in :brandIds then 0 else 1 end,
-                     abs(p.salePrice - :price), p.salesCount desc, p.id desc
+                     abs(""" + TimeSale.PRICE_AT_NOW + """
+                     - :price), p.salesCount desc, p.id desc
             """)
     List<Product> findForMember(Long memberId, Category category, SubCategory subCategory, Collection<Long> brandIds,
-                                int price, Collection<Long> viewedIds, Limit limit);
+                                int price, Collection<Long> viewedIds, Instant now, Limit limit);
 }

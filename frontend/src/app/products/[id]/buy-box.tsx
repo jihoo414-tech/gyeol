@@ -12,7 +12,7 @@ import { koreanDateTime, koreanTime } from "@/lib/format";
 import type { ProductOption, Release, RestockAlert } from "@/lib/types";
 import { PriceAlertBox } from "./price-alert-box";
 
-type Props = { productId: number; options: ProductOption[]; release: Release | null };
+type Props = { productId: number; productPrice: number; options: ProductOption[]; release: Release | null };
 
 /** 화면을 열어 둔 채 발매 시각이 되면 새로고침하지 않아도 true로 바뀝니다. 실제 판매 시각은 서버가 지킵니다. */
 function useOpened(release: Release | null) {
@@ -30,7 +30,7 @@ function useOpened(release: Release | null) {
   return opensAt === null || passed;
 }
 
-export function BuyBox({ productId, options, release }: Props) {
+export function BuyBox({ productId, productPrice, options, release }: Props) {
   const router = useRouter();
   const { member, refresh } = useSession();
   const memberId = member?.id;
@@ -179,7 +179,7 @@ export function BuyBox({ productId, options, release }: Props) {
           </Link>
         )}
       </p>
-      <PriceAlertBox productId={productId} selected={selected} />
+      <PriceAlertBox productId={productId} productPrice={productPrice} selected={selected} />
     </div>
   );
 }

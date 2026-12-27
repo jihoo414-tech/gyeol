@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { GarmentTile } from "@/components/garment";
 import { Price } from "@/components/product-card";
 import { RecordView } from "@/components/recent-products";
+import { ProductTimeSale } from "@/components/time-sale";
 import { WishButton } from "@/components/wish-button";
 import { getProduct } from "@/lib/server-api";
 import { CATEGORIES, SUB_CATEGORIES } from "@/lib/types";
@@ -61,8 +62,9 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
           <Price product={product} large />
           <WishButton product={product} />
         </div>
+        {product.timeSale && <ProductTimeSale endsAt={product.timeSale.endsAt} />}
         <p className="mt-6 max-w-prose leading-relaxed">{description}</p>
-        <BuyBox productId={product.id} options={options} release={product.release} />
+        <BuyBox productId={product.id} productPrice={product.salePrice} options={options} release={product.release} />
       </div>
       <ProductSnaps productId={product.id} />
       <Reviews productId={product.id} />

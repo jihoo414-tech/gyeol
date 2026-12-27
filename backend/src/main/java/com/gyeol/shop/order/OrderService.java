@@ -109,23 +109,26 @@ public class OrderService {
     public Long place(Long memberId, Set<Long> cartItemIds, String receiverName, String phone, String address,
                       Long memberCouponId, long usedPoints, Long expectedPrice) {
         Order order = create(OrderStatus.PAID, memberId, cartItemIds, receiverName, phone, address, memberCouponId,
-                usedPoints, expectedPrice);
+                usedPoints, expectedPrice, null);
         events.publishEvent(new OrderPlaced(order.getId(), order.getTotalPrice()));
         return order.getId();
     }
 
-    /** 결제 승인을 받기 전에 재고, 쿠폰, 적립금을 먼저 잡아 둡니다. 승인 결과는 completePayment나 failPayment로 알립니다. */
+    /**
+     * 결제 승인을 받기 전에 재고, 쿠폰, 적립금을 먼저 잡아 둡니다. 승인 결과는 completePayment나 failPayment로 알립니다.
+     * openedAt은 결제창을 연 시각입니다. 결제하는 사이 타임세일이 끝났어도 잠시는 결제창에서 본 가격을 지킵니다.
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Long placePending(Long memberId, OrderController.OrderRequest request) {
+    public Long placePending(Long memberId, OrderController.OrderRequest request, Instant openedAt) {
         return create(OrderStatus.PAYMENT_PENDING, memberId, request.cartItemIds(), request.receiverName(),
                 request.phone(), request.address(), request.memberCouponId(), request.points(),
-                request.expectedPrice()).getId();
+                request.expectedPrice(), openedAt).getId();
     }
 
     /** 지금 주문할 수 있는지 끝까지 해 보고 모두 되돌립니다. 결제창을 열기 전에 안 되는 이유를 알려 줄 때 씁니다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void check(Long memberId, OrderController.OrderRequest request) {
-        placePending(memberId, request);
+        placePending(memberId, request, null);
         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
     }
 
@@ -150,8 +153,10 @@ public class OrderService {
         release(order, quantities);
     }
 
+    /** openedAt은 결제창을 거치지 않은 주문이면 null입니다. */
     private Order create(OrderStatus status, Long memberId, Set<Long> cartItemIds, String receiverName, String phone,
-                         String address, Long memberCouponId, long usedPoints, Long expectedPrice) {
+                         String address, Long memberCouponId, long usedPoints, Long expectedPrice,
+                         Instant openedAt) {
         List<CartItem> cartItems = cartItemRepository.findAllForUpdate(memberId, cartItemIds);
         if (cartItems.size() != cartItemIds.size()) {
             throw ApiException.conflict("장바구니가 변경되었습니다. 다시 확인해 주세요.");
@@ -168,8 +173,10 @@ public class OrderService {
         options.forEach((id, option) -> {
             int quantity = quantities.get(id);
             option.decreaseStock(quantity);
-            order.addItem(option, quantity);
-            soldByProduct.merge(option.getProduct().getId(), quantity, Integer::sum);
+            Product product = option.getProduct();
+            Instant now = order.getOrderedAt();
+            order.addItem(option, openedAt == null ? product.priceAt(now) : product.priceForPayment(openedAt, now), quantity);
+            soldByProduct.merge(product.getId(), quantity, Integer::sum);
         });
         if (memberCouponId != null) {
             order.applyCoupon(memberCouponRepository.findForUpdate(memberCouponId, memberId)

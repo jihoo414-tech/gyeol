@@ -142,6 +142,50 @@ class PaymentTests {
     }
 
     @Test
+    void 결제하는_사이_타임세일이_끝나도_결제창에서_본_가격으로_결제한다() {
+        Long optionId = option(5);
+        timeSale(optionId, -60, 3600);
+        LoginMember buyer = member();
+        cartService.add(buyer.getId(), optionId, 1);
+        Checkout c = prepare(buyer, optionId, 5000, null, 0);
+
+        timeSale(optionId, -60, 0);
+        assertThat(confirm(c).status()).isEqualTo(PaymentStatus.PAID);
+        assertThat(orderService.list(buyer.getId()).getFirst().totalPrice()).isEqualTo(5000);
+        assertThat(toss.payment(c.paymentKey).status).isEqualTo("DONE");
+
+        // 세일이 끝난 뒤에 여는 결제창은 평소 가격입니다.
+        cartService.add(buyer.getId(), optionId, 1);
+        assertThatThrownBy(() -> prepare(buyer, optionId, 5000, null, 0)).hasMessageContaining("가격이 바뀌었습니다");
+        assertThat(confirm(prepare(buyer, optionId, PRICE, null, 0)).status()).isEqualTo(PaymentStatus.PAID);
+    }
+
+    @Test
+    void 타임세일이_끝나고_십_분이_지나면_결제하지_않고_알린다() {
+        Long optionId = option(5);
+        timeSale(optionId, -3600, 3600);
+        LoginMember buyer = member();
+        cartService.add(buyer.getId(), optionId, 1);
+        Checkout c = prepare(buyer, optionId, 5000, null, 0);
+
+        jdbc.update("update payment set created_at = utc_timestamp(6) - interval 20 minute where order_uid = ?", c.orderUid);
+        timeSale(optionId, -3600, -601);
+        assertThatThrownBy(() -> confirm(c)).isInstanceOf(ApiException.class).hasMessageContaining("가격이 바뀌었습니다");
+        assertThat(toss.confirmCalls).as("돈이 빠져나가지 않는다").hasValue(0);
+        assertThat(stock(c)).isEqualTo(5);
+        assertThat(cartService.list(buyer.getId())).hasSize(1);
+    }
+
+    @Test
+    void 결제하는_사이_타임세일이_시작되면_비싼_값으로_결제하지_않는다() {
+        Checkout c = checkout(option(5), 1);
+        timeSale(c.optionId, 0, 3600);
+        assertThatThrownBy(() -> confirm(c)).isInstanceOf(ApiException.class).hasMessageContaining("가격이 바뀌었습니다");
+        assertThat(toss.confirmCalls).hasValue(0);
+        assertThat(confirm(prepare(c.buyer, c.optionId, 5000, null, 0)).status()).isEqualTo(PaymentStatus.PAID);
+    }
+
+    @Test
     void 주소창의_금액을_고치면_승인하지_않는다() {
         Checkout c = checkout(option(5), 1);
         assertThatThrownBy(() -> paymentService.confirm(c.buyer.getId(), c.orderUid, c.paymentKey, 100))
@@ -414,6 +458,15 @@ class PaymentTests {
 
     private RefundService.RefundResponse refund(Long orderId) {
         return refundService.listByOrder(orderId).getFirst();
+    }
+
+    /** 정가의 50%(5,000원)로 파는 타임세일. 시각은 지금부터의 초입니다. */
+    private void timeSale(Long optionId, int startsIn, int endsIn) {
+        jdbc.update("""
+                update product set time_sale_rate = 50, time_sale_price = 5000,
+                    time_sale_starts_at = utc_timestamp(6) + interval ? second,
+                    time_sale_ends_at = utc_timestamp(6) + interval ? second
+                where id = (select product_id from product_option where id = ?)""", startsIn, endsIn, optionId);
     }
 
     private Long brandId(Checkout c) {

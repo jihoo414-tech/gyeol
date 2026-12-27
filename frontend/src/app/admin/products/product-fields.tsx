@@ -58,7 +58,7 @@ export function ProductFields({ detail }: { detail?: AdminProductDetail }) {
           required
           min={0}
           max={90}
-          defaultValue={product?.discountRate ?? 0}
+          defaultValue={detail?.regularDiscountRate ?? 0}
           className="field"
         />
       </label>

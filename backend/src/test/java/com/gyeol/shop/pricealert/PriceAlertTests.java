@@ -223,6 +223,41 @@ class PriceAlertTests {
     }
 
     @Test
+    void 타임세일이_시작돼_희망_가격이_되면_끝나는_시각과_함께_알린다() {
+        LoginMember member = member();
+        Long productId = product(50_000, 3);
+        Long optionId = option(productId);
+        coupon(DiscountType.PERCENT, 10, 0, 10, null);
+        alertService.request(member.getId(), optionId, 36_000);
+        Instant now = Instant.now();
+
+        productService.changeTimeSale(productId, 20, now.plus(Duration.ofHours(1)), now.plus(Duration.ofHours(2)));
+        checker.check();
+        assertThat(only(member).reachedAt()).as("시작하기 전").isNull();
+
+        Instant endsAt = Instant.parse("2099-01-01T03:30:00Z");
+        productService.changeTimeSale(productId, 20, now, endsAt);
+        checker.check();
+        // 40,000원에서 쿠폰 10%를 뺀 값입니다.
+        assertThat(only(member).reachedPrice()).isEqualTo(36_000);
+        assertThat(mails(member)).singleElement().asString().contains("36,000원", "2099년 1월 1일 오후 12:30까지만", "쿠폰");
+        assertThatThrownBy(() -> alertService.request(member.getId(), optionId, 36_000))
+                .as("세일 중에는 세일 가격보다 낮게만 건다").isInstanceOf(ApiException.class).hasMessageContaining("36,000원보다");
+    }
+
+    @Test
+    void 이미_끝난_타임세일_가격으로는_알리지_않는다() {
+        LoginMember member = member();
+        Long productId = product(50_000, 3);
+        alertService.request(member.getId(), option(productId), 40_000);
+        Instant now = Instant.now();
+        productService.changeTimeSale(productId, 20, now.minusSeconds(10), now.plusSeconds(3600));
+        jdbc.update("update product set time_sale_ends_at = utc_timestamp(6) where id = ?", productId);
+        checker.check();
+        assertThat(only(member).reachedAt()).isNull();
+    }
+
+    @Test
     void 지금_구매가보다_낮은_가격만_신청할_수_있다() throws Exception {
         LoginMember member = member();
         Long productId = product(50_000, 3);

@@ -146,6 +146,7 @@ export function CartView() {
             line={line}
             included={!excluded.has(line.id)}
             busy={busy}
+            onSaleEnd={load}
             onToggle={() => toggle(line.id)}
             onQuantity={(quantity) => change(() => api(`/api/cart/${line.id}`, "PATCH", { quantity }))}
             onDelete={() => change(() => api(`/api/cart/${line.id}`, "DELETE"))}

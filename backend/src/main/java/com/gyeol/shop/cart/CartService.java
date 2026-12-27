@@ -7,6 +7,7 @@ import com.gyeol.shop.product.LimitedRelease;
 import com.gyeol.shop.product.ProductOption;
 import com.gyeol.shop.product.ProductOptionRepository;
 import com.gyeol.shop.product.ReleaseInfo;
+import com.gyeol.shop.product.TimeSaleInfo;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -31,14 +32,15 @@ public class CartService {
     /** onSale이 false면 판매를 멈춘 상품이라 상품 화면이 없고, stock은 0입니다. */
     public record CartLine(Long id, Long productId, String brand, String name, Category category, String colorHex,
                            String imageId, String size, int unitPrice, int quantity, int stock, boolean onSale,
-                           ReleaseInfo release) {
+                           ReleaseInfo release, TimeSaleInfo timeSale) {
         static CartLine from(CartItem item) {
             var option = item.getOption();
             var product = option.getProduct();
+            Instant now = Instant.now();
             return new CartLine(item.getId(), product.getId(), product.getBrand().getName(), product.getName(),
                     product.getCategory(), product.getColorHex(), product.getMainImageId(), option.getSize(),
-                    product.getSalePrice(), item.getQuantity(), option.getAvailableStock(),
-                    product.isOnSale(), ReleaseInfo.from(product));
+                    product.priceAt(now), item.getQuantity(), option.getAvailableStock(),
+                    product.isOnSale(), ReleaseInfo.from(product), TimeSaleInfo.at(product, now));
         }
     }
 

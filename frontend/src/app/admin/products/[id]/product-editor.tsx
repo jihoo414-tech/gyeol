@@ -12,6 +12,7 @@ import { ProductFields, readProduct } from "../product-fields";
 import { ApprovalPanel } from "./approval-panel";
 import { Photos } from "./photos";
 import { ReleaseEditor } from "./release-editor";
+import { TimeSaleEditor } from "./time-sale-editor";
 
 export function ProductEditor({ id }: { id: string }) {
   const area = useManageArea();
@@ -21,7 +22,7 @@ export function ProductEditor({ id }: { id: string }) {
   const sale = useAction();
   const option = useAction();
   if (!detail) return <LoadState error={error} />;
-  const { product, onSale, approval, rejectReason, options, imageIds } = detail;
+  const { product, onSale, approval, rejectReason, options, imageIds, timeSale } = detail;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,6 +98,8 @@ export function ProductEditor({ id }: { id: string }) {
         </form>
         <ResultText result={option.result} />
       </section>
+
+      <TimeSaleEditor url={`${url}/time-sale`} timeSale={timeSale} onChange={load} />
 
       <ReleaseEditor url={`${url}/release`} release={product.release} onChange={load} />
 

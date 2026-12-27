@@ -1,6 +1,7 @@
 "use client";
 
 import { LoadState, useMemberData } from "@/components/member-data";
+import { TimeSaleLabel } from "@/components/time-sale";
 import { useAction } from "@/components/use-action";
 import { api } from "@/lib/client-api";
 import { koreanDateTime, won } from "@/lib/format";
@@ -67,6 +68,7 @@ export function PriceList() {
                 희망 {won(targetPrice)}, 지금 구매가 {won(price.price)}
                 {stock === 0 && " (품절)"}
               </span>
+              {product.timeSale && <TimeSaleLabel endsAt={product.timeSale.endsAt} onEnd={load} />}
               {price.couponName && (
                 <span className="block text-sm text-muted">
                   쿠폰: {price.couponName}

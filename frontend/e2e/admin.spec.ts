@@ -28,7 +28,7 @@ test("관리자가 상품을 등록하고 재고와 가격을 바꾸고 판매�
   await page.getByRole("button", { name: "M 재고 반영" }).click();
   await expect(main.getByRole("listitem").filter({ hasText: "8개" })).toBeVisible();
 
-  await page.getByLabel("할인율(%)").filter({ visible: true }).fill("20");
+  await page.getByLabel("할인율(%)", { exact: true }).filter({ visible: true }).fill("20");
   await page.getByRole("button", { name: "저장하기" }).click();
   await expect(main).toContainText("저장했습니다.");
 
