@@ -1,13 +1,16 @@
 package com.gyeol.shop.recommend;
 
 import com.gyeol.shop.common.ApiException;
+import com.gyeol.shop.member.LoginMember;
 import com.gyeol.shop.product.Product;
 import com.gyeol.shop.product.ProductController.ProductSummary;
 import com.gyeol.shop.product.ProductRepository;
+import com.gyeol.shop.recommend.RecommendService.Recommendation;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,6 +25,7 @@ public class RecommendController {
 
     private final ProductRepository productRepository;
     private final RecommendRepository recommendRepository;
+    private final RecommendService recommendService;
 
     @GetMapping("/{id}/similar")
     @Transactional(readOnly = true)
@@ -36,11 +40,23 @@ public class RecommendController {
     @GetMapping("/recent")
     @Transactional(readOnly = true)
     public List<ProductSummary> recent(@RequestParam List<Long> ids) {
-        if (ids.size() > MAX_RECENT) {
-            throw ApiException.badRequest("상품은 한 번에 %d개까지 볼 수 있습니다.".formatted(MAX_RECENT));
-        }
+        checkSize(ids);
         return recommendRepository.findByIdInAndOnSaleTrue(ids).stream()
                 .sorted(Comparator.comparingInt(p -> ids.indexOf(p.getId())))
                 .map(ProductSummary::from).toList();
+    }
+
+    /** 회원마다 다른 홈 화면의 추천. ids는 브라우저가 기억하는 본 상품이고, 로그인하지 않았으면 그것만으로 고릅니다. */
+    @GetMapping("/recommended")
+    public Recommendation recommended(@AuthenticationPrincipal LoginMember member,
+                                      @RequestParam(defaultValue = "") List<Long> ids) {
+        checkSize(ids);
+        return recommendService.recommend(member == null ? null : member.getId(), ids);
+    }
+
+    private static void checkSize(List<Long> ids) {
+        if (ids.size() > MAX_RECENT) {
+            throw ApiException.badRequest("상품은 한 번에 %d개까지 볼 수 있습니다.".formatted(MAX_RECENT));
+        }
     }
 }
