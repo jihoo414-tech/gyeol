@@ -74,6 +74,15 @@ jobs:
       # 타입 검사도 빌드 안에서 함께 실행됩니다.
       - run: npm run build
 
+  alerts:
+    name: 경보 규칙 검사
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # 버전은 monitoring/compose.yml과 맞춥니다.
+      - run: docker run --rm --entrypoint promtool -v "$PWD/monitoring:/m:ro" prom/prometheus:v3.17.0 test rules /m/alerts.test.yml
+
   e2e:
     name: 브라우저 테스트
     runs-on: ubuntu-latest

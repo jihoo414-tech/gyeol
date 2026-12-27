@@ -50,11 +50,47 @@ server:
       cookie:
         http-only: true
         same-site: lax
+# 지표와 추적. 화면과 경보는 저장소의 monitoring 폴더에 있습니다.
 management:
   health:
     mail:
       # 메일 서버가 멈춰도 쇼핑은 되므로 서버 상태에 넣지 않습니다.
       enabled: false
+  server:
+    # 고객용 주소(8080)와 나눠, 앞단이 넘겨주지 않는 포트에서만 지표를 봅니다.
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+  endpoint:
+    health:
+      group:
+        # 새 요청을 받아도 되는지는 DB로만 판단합니다. 없어도 주문할 수 있는 것은 넣지 않습니다.
+        readiness:
+          include: readinessState, db
+  metrics:
+    distribution:
+      # p95를 구할 구간. 주소와 상태마다 시계열이 생기므로 기본값(약 70개) 대신 필요한 만큼만 나눕니다.
+      slo:
+        http.server.requests: 25ms, 50ms, 100ms, 200ms, 300ms, 500ms, 1s, 2s, 5s
+  observations:
+    enable:
+      # 요청마다 보안 필터 단계가 여러 개씩 남아 정작 볼 것을 가립니다.
+      spring.security: false
+  tracing:
+    sampling:
+      # 보낼 곳(MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT)을 넣어야 실제로 보냅니다.
+      probability: 1.0
+jdbc:
+  # 추적에 연결을 빌린 시간과 SQL을 남깁니다. SQL에 들어간 값은 개인정보일 수 있어 남기지 않습니다.
+  includes: connection, query
+  datasource-proxy:
+    include-parameter-values: false
+logging:
+  level:
+    # 처리하지 못한 오류는 TraceIdFilter가 추적 번호와 함께 남깁니다. 같은 오류를 번호 없이 또 남기지 않습니다.
+    "[org.apache.catalina.core.ContainerBase.[Tomcat].[localhost].[/].[dispatcherServlet]]": "off"
 app:
   mail:
     from: ${MAIL_FROM:gyeol@localhost}

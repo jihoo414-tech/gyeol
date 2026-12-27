@@ -18,6 +18,7 @@ import com.gyeol.shop.product.AdminProductService.NewOption;
 import com.gyeol.shop.product.AdminProductService.ProductForm;
 import com.gyeol.shop.product.SubCategory;
 import com.gyeol.shop.restock.RestockAlertService;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -56,6 +57,8 @@ class MailTests {
     @Autowired MailOutbox outbox;
     @Autowired MailDispatcher dispatcher;
     @Autowired JavaMailSenderImpl mailSender;
+    @Autowired MailMetrics metrics;
+    @Autowired MeterRegistry registry;
     @Autowired JdbcClient jdbcClient;
     @Autowired TransactionTemplate transaction;
     @Autowired MailpitContainer mailpit;
@@ -114,6 +117,23 @@ class MailTests {
         sendDue();
         assertThat(mails()).isEmpty();
         assertThat(received()).isEmpty();
+    }
+
+    @Test
+    void 보내지_못한_메일_수와_밀린_시간을_지표로_센다() {
+        enqueue("a@example.com", "b@example.com", "c@example.com");
+        jdbcClient.sql("update mail_message set status = 'FAILED' where recipient = 'c@example.com'").update();
+        jdbcClient.sql("""
+                update mail_message set created_at = utc_timestamp(6) - interval 1 hour
+                where recipient in ('a@example.com', 'c@example.com')""").update();
+        metrics.refresh();
+        assertThat(registry.get("gyeol.mail.messages").tag("status", "pending").gauge().value()).isEqualTo(2);
+        assertThat(registry.get("gyeol.mail.messages").tag("status", "failed").gauge().value()).isEqualTo(1);
+        assertThat(registry.get("gyeol.mail.oldest.pending").gauge().value()).isBetween(3600.0, 3660.0);
+
+        jdbcClient.sql("delete from mail_message").update();
+        metrics.refresh();
+        assertThat(registry.get("gyeol.mail.oldest.pending").gauge().value()).isZero();
     }
 
     @Test

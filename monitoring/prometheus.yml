@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: gyeol-backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # 서버를 늘리면 여기에 주소를 더합니다.
+      - targets: ["host.docker.internal:8081"]

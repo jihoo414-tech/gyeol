@@ -141,6 +141,7 @@ public class OrderService {
         pointService.changeByOrder(memberId, PointType.ORDER_USE, -usedPoints, order.getId());
         cartItemRepository.deleteAll(cartItems);
         soldByProduct.forEach(productRepository::changeSalesCount);
+        events.publishEvent(new OrderPlaced(order.getId(), order.getTotalPrice()));
         return order.getId();
     }
 

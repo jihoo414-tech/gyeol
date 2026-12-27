@@ -1,6 +1,7 @@
 package com.gyeol.shop.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -27,6 +28,8 @@ public class SecurityConfig {
         csrfRepository.setCookieCustomizer(cookie -> cookie.secure(secureCookie));
         return http
                 .authorizeHttpRequests(auth -> auth
+                        // 관리용 포트에서만 열리고, 고객용 포트에는 이 주소가 없습니다.
+                        .requestMatchers(EndpointRequest.to("health", "prometheus")).permitAll()
                         // 아래 스냅 공개 규칙보다 먼저 와야 합니다.
                         .requestMatchers("/api/snaps/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/brands/**", "/api/rankings",
